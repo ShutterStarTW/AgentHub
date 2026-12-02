@@ -3,14 +3,14 @@
 ## Installation
 
 ```shell
-# Install with pip
-pip install openhands-ai
+# Install (the CLI needs Python 3.12 exactly; uv fetches it)
+uv tool install openhands --python 3.12
 
 # Update to latest version
-pip install --upgrade --upgrade-strategy eager openhands-ai
+uv tool upgrade openhands
 
 # Uninstall
-pip uninstall -y openhands-ai
+uv tool uninstall openhands
 ```
 
 > via [openhands.dev](https://www.openhands.dev/)

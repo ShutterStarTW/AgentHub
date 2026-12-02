@@ -1,6 +1,8 @@
 package com.shutterstar.agenthub.environment.skills.ui
 
 import com.shutterstar.agenthub.environment.skills.discovery.SkillDiscoveryService
+import com.shutterstar.agenthub.environment.skills.discovery.SkillLintFinding
+import com.shutterstar.agenthub.environment.skills.discovery.SkillLinter
 import com.shutterstar.agenthub.environment.skills.model.SkillScope
 import com.shutterstar.agenthub.projects.model.DiscoveredProject
 import com.shutterstar.agenthub.environment.skills.model.AgentSkill
@@ -37,6 +39,7 @@ internal class SkillBrowserDiscovery(
             skills.flatMap { it.sources }.associate { source -> source.path to findFiles(source.path) },
             backupSkillIds(skills, context),
             skills.flatMap { it.sources }.mapNotNull { source -> computeStat(source.path)?.let { source.path to it } }.toMap(),
+            sourceLint = lintSources(skills),
         )
     }
 
@@ -61,8 +64,22 @@ internal class SkillBrowserDiscovery(
             sourceStats = perProject.map { it.sourceStats }
                 .fold(emptyMap<String, SourceStat>()) { acc, map -> acc + map },
             rows = perProject.flatMap { it.rows },
+            sourceLint = perProject.map { it.sourceLint }
+                .fold(emptyMap<String, List<SkillLintFinding>>()) { acc, map -> acc + map },
         )
     }
+
+    /**
+     * The format notes of every source an agent or the user owns (vendor-managed copies are skipped: nobody can fix
+     * them): the folder name and the `SKILL.md` frontmatter. Read-only; only sources with something to report appear.
+     */
+    private fun lintSources(skills: List<AgentSkill>): Map<String, List<SkillLintFinding>> =
+        skills.flatMap { it.sources }.filterNot { it.system }.distinctBy { it.path }.mapNotNull { source ->
+            val root = runCatching { Path.of(source.path) }.getOrNull() ?: return@mapNotNull null
+            val content = SkillLinter.readSkillMd(root) ?: return@mapNotNull null
+            val findings = SkillLinter.lint(root.fileName?.toString().orEmpty(), content)
+            if (findings.isEmpty()) null else source.path to findings
+        }.toMap()
 
     /** Used to narrow the project picker to projects that actually have a discoverable skill. */
     fun hasSkills(project: DiscoveredProject): Boolean = discovery.discoverProjectRecords(project).isNotEmpty()

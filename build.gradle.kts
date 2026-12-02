@@ -147,7 +147,7 @@ tasks {
     }
 }
 
-// --- Plugin ZIP size: ProGuard "Fázis 1" (shrink only, no obfuscation) -----------------
+// --- Plugin ZIP size: ProGuard phase 1 (shrink only, no obfuscation) -----------------
 // Phase 1 only shrinks (about 15% smaller ZIP); full obfuscation was deliberately not adopted. Deliberately NOT wired into `build`/`test`/
 // `runIde`/`buildPlugin` - the everyday dev loop stays on the unshrunk jar; these are opt-in
 // tasks for evaluating/producing a smaller release artifact, run explicitly before a release
@@ -188,4 +188,4 @@ val buildShrunkPlugin = tasks.register<Zip>("buildShrunkPlugin") {
         rename { "agenthub-${project.version}.jar" }
     }
 }
-// --- end ProGuard "Fázis 1" ---------------------------------------------------------------
+// --- end ProGuard phase 1 ---------------------------------------------------------------

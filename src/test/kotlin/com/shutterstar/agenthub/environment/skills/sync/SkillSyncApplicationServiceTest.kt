@@ -375,10 +375,9 @@ class SkillSyncApplicationServiceTest {
         // targetResults keeps the promote's own "claude" entry and gains "kiro" from the chained share.
         assertEquals(setOf("claude", "kiro"), result.targetResults.map { it.agentId }.toSet())
         assertEquals(SyncTargetOutcome.CHANGED, result.targetResults.first { it.agentId == "kiro" }.outcome)
-        // The merged view only adds the share's outcome for display; the promote's own operation
-        // id, applied steps and instance key still describe the promote alone (see doc comment on
-        // SkillSyncApplicationService.mergedWithAlsoShareWith) - the share itself is a separate,
-        // individually undoable audit entry (a multi-target share, hence SHARE_EVERYWHERE).
+        // The merged result only adds the share's outcome for display: the operation id, applied steps
+        // and instance key still describe the promote alone. The share is a separate, individually
+        // undoable audit entry (a multi-target share, hence SHARE_EVERYWHERE).
         assertEquals(prepared.planResult.plan.operationId, result.operationId)
         val history = facade.historyFor(postPromoteSkill, SkillScope.GLOBAL, null)
         assertEquals(listOf(SyncAction.SHARE_EVERYWHERE, SyncAction.PROMOTE), history.map { it.action })

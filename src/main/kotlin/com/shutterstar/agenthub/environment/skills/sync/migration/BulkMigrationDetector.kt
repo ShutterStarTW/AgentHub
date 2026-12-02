@@ -8,9 +8,9 @@ import java.nio.file.Path
 
 /**
  * Pure discovery-side scan for skills already duplicated identically across 2+ agents but never
- * promoted to a shared location (spec §78-82) — no execution, no side effects. Only
+ * promoted to a shared location. It executes nothing and has no side effects. Only
  * [SkillConsistency.IDENTICAL] skills are eligible; `DIFFERENT` content is never auto-migrated
- * (same "never touch DIFFERENT" policy enforced elsewhere, spec §27/§35).
+ * (the same "never touch DIFFERENT" policy as elsewhere).
  *
  * Only installed agents count ([isInstalled]), and [ownerOf] names the agent a copy really belongs
  * to: several agents scan each other's folders, so one directory may be listed under all of them and

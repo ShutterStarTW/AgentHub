@@ -24,11 +24,11 @@ import java.nio.file.Path
 
 /**
  * Turns an already-previewed [SkillSyncPlan] into real filesystem changes: revalidates each
- * target immediately before touching it (spec §69 — never apply a stale plan), executes its steps
+ * target immediately before touching it (a stale plan is never applied), executes its steps
  * in order (coalescing each planned `RemoveExisting` + following `CreateLink`/`CopySkill` on the
  * same path into one [AtomicPathReplace] install-then-swap), and rolls back that target's own
  * partial changes if any step fails. Independent targets are never affected by one another's
- * failure (spec §104 partial-success semantics).
+ * failure (partial success).
  */
 internal class SkillSyncExecutor(
     private val ownershipStore: SyncOwnershipStore = InMemorySyncOwnershipStore(),

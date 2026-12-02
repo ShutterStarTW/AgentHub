@@ -1,10 +1,12 @@
 package com.shutterstar.agenthub
 
+import com.intellij.openapi.project.Project
 import com.shutterstar.agenthub.projects.model.AgentProject
 import com.shutterstar.agenthub.projects.model.DiscoveredProject
 import com.shutterstar.agenthub.projects.model.ProjectIdentity
 import java.awt.Component
 import java.awt.Container
+import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -19,6 +21,19 @@ internal fun project(root: Path, vararg agentIds: String): DiscoveredProject = D
     agents = agentIds.map { AgentProject(it, "project", 1, null, emptyList()) },
     lastActivity = null,
 )
+
+/** A `Project` for panels that only ask whether it is disposed and for its name; every other answer is the type's zero value. */
+internal fun stubProject(): Project = Proxy.newProxyInstance(Project::class.java.classLoader, arrayOf(Project::class.java)) { _, method, _ ->
+    when (method.name) {
+        "isDisposed" -> false
+        "getName" -> "Test"
+        else -> when (method.returnType) {
+            Boolean::class.javaPrimitiveType -> false
+            Int::class.javaPrimitiveType -> 0
+            else -> null
+        }
+    }
+} as Project
 
 /** Writes a minimal valid `SKILL.md` named [name] into [directory]. */
 internal fun writeSkill(directory: Path, name: String) {

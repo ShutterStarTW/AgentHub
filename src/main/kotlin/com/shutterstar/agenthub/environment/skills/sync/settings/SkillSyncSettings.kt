@@ -3,11 +3,10 @@ package com.shutterstar.agenthub.environment.skills.sync.settings
 import com.shutterstar.agenthub.environment.skills.sync.model.SkillSyncMode
 
 /**
- * Global defaults, editable via the Skills tab's settings dialog (spec §75). [preferredSyncMode]
+ * Global defaults, editable via the Skills tab's settings dialog. [preferredSyncMode]
  * pre-fills every `prepare*` request's [SkillSyncMode] (Share/Share Everywhere/Promote); a
- * per-request UI could still override it, but nothing does today. No conflict-policy field: §75
- * says auto-overwrite should not be offered initially, so "always ask" is the only option and
- * there's nothing to persist for it.
+ * per-request UI could still override it, but nothing does today. There is no conflict-policy
+ * field: auto-overwrite is not offered, so "always ask" is the only option and there is nothing to persist.
  */
 data class SkillSyncSettings(
     val preferredSyncMode: SkillSyncMode = SkillSyncMode.SYMLINK,

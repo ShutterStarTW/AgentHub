@@ -16,7 +16,7 @@ import java.util.Locale
  * model call). Rows are percentages *remaining*, so the used share is `100 - value`.
  */
 internal class AntigravityCliUsageProvider(
-    private val runCommand: (String) -> String = { HeadlessCommandSupport.runCommand(it, timeoutSeconds = 25) },
+    private val runCommand: (String) -> String = { HeadlessCommandSupport.runCommand(it, timeoutSeconds = 25, environment = ENVIRONMENT) },
 ) : AgentUsageProvider {
     override val agentId: String = AGENT_ID
     override val sourceKind: UsageSourceKind = UsageSourceKind.HEADLESS_COMMAND
@@ -94,5 +94,9 @@ internal class AntigravityCliUsageProvider(
         private const val AGENT_ID = "antigravity"
         private const val COMMAND = "agy -p \"/usage\""
         private const val MAX_WINDOWS = 12
+
+        // The detached updater `agy -p` would start runs `agy --version` without a console, and Windows
+        // flashes a terminal window for it. Only "true" is honoured.
+        internal val ENVIRONMENT = mapOf("AGY_CLI_DISABLE_AUTO_UPDATE" to "true")
     }
 }

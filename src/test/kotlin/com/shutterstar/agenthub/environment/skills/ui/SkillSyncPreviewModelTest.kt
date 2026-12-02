@@ -51,6 +51,32 @@ class SkillSyncPreviewModelTest {
     }
 
     @Test
+    fun `the notes about the skill itself follow the warnings of the plan`() {
+        val canonical = Path.of("shared/review")
+        val target = Path.of("claude/review")
+        val request = SkillSyncPlanningRequest("op", "review", canonical, "fp", emptyList())
+        val plan = SkillSyncPlan(
+            "op", "review", canonical,
+            listOf(SkillSyncStep.CopySkill("claude", canonical, target)),
+            listOf(SyncWarning("claude", "Copy fallback will be used.")),
+        )
+        val prepared = PreparedSkillSync(
+            SkillSyncPlanResult(plan, request, SyncAction.SHARE, SkillScope.GLOBAL),
+            SkillScope.GLOBAL,
+            null,
+            Path.of("backups"),
+            sourceNotes = listOf("SKILL.md points outside its own folder (../references/a.md)."),
+        )
+
+        val model = SkillSyncPreviewModel.from(prepared) { it }
+
+        assertEquals(
+            listOf("Copy fallback will be used.", "SKILL.md points outside its own folder (../references/a.md)."),
+            model.warnings,
+        )
+    }
+
+    @Test
     fun `should disable apply for a warning-only plan`() {
         val canonical = Path.of("shared/review")
         val request = SkillSyncPlanningRequest("op", "review", canonical, "fp", emptyList())

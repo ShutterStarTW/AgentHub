@@ -15,8 +15,8 @@ internal object HeadlessCommandSupport {
     private val ANSI = Regex("""\u001B\[[0-9;?]*[ -/]*[@-~]""")
 
     /** Runs [command] in the active shell (native or WSL) and keeps the output of a non-zero exit. */
-    fun runCommand(command: String, timeoutSeconds: Long): String =
-        AgentDetector.shellOutputAnyExit(command, timeoutSeconds = timeoutSeconds)
+    fun runCommand(command: String, timeoutSeconds: Long, environment: Map<String, String> = emptyMap()): String =
+        AgentDetector.shellOutputAnyExit(command, timeoutSeconds = timeoutSeconds, environment = environment)
 
     fun cleanOutput(raw: String): String = ANSI.replace(raw, "").replace("\r", "")
 

@@ -7,6 +7,7 @@ import com.shutterstar.agenthub.AgentSettingsState
 import com.shutterstar.agenthub.environment.capabilities.AgentCapabilityRegistry
 import com.shutterstar.agenthub.environment.skills.discovery.SharedSkillProvider
 import com.shutterstar.agenthub.environment.skills.discovery.SkillDiscoveryService
+import com.shutterstar.agenthub.environment.skills.discovery.SkillLinter
 import com.shutterstar.agenthub.environment.skills.sync.execution.BackupSweeper
 import com.shutterstar.agenthub.environment.skills.sync.execution.StoredBackupRecord
 import com.shutterstar.agenthub.environment.skills.sync.migration.BulkMigrationCandidate
@@ -70,6 +71,8 @@ internal data class PreparedSkillSync(
     val backupRoot: Path,
     /** Non-empty only for a [SkillSyncRequest.PromoteSkill] — see [SkillSyncApplicationService.execute]. */
     val alsoShareWith: Set<String> = emptySet(),
+    /** What a copy or link of the skill can lose in another folder (see [SkillLinter.portability]); empty when nothing is written. */
+    val sourceNotes: List<String> = emptyList(),
 )
 
 /** Application-scoped composition root and serialization boundary for skill mutations. */
@@ -288,8 +291,8 @@ internal class SkillSyncApplicationService(
         project: DiscoveredProject?,
         alwaysBackup: Boolean = false,
         alsoShareWith: Set<String> = emptySet(),
-    ): PreparedSkillSync = PreparedSkillSync(
-        planForRuntime(
+    ): PreparedSkillSync {
+        val planned = planForRuntime(
             request,
             skill,
             operationId(),
@@ -298,12 +301,27 @@ internal class SkillSyncApplicationService(
             scope,
             project,
             backupBeforeReplacement = alwaysBackup || settings.current().backupBeforeReplacement,
-        ),
-        scope,
-        project,
-        backupRoot,
-        alsoShareWith = alsoShareWith,
-    )
+        )
+        return PreparedSkillSync(
+            planned,
+            scope,
+            project,
+            backupRoot,
+            alsoShareWith = alsoShareWith,
+            sourceNotes = sourceNotes(request, planned),
+        )
+    }
+
+    /** The portability notes of the skill that is about to be copied or linked; none when the plan writes nothing. */
+    private fun sourceNotes(request: SkillSyncRequest, planned: SkillSyncPlanResult): List<String> {
+        if (planned.plan.steps.isEmpty()) return emptyList()
+        val directory = when (request) {
+            is SkillSyncRequest.PromoteSkill -> request.sourcePath
+            is SkillSyncRequest.ReplaceCopy -> request.sourcePath
+            else -> planned.plan.canonicalPath
+        }
+        return SkillLinter.readSkillMd(directory)?.let(SkillLinter::portability).orEmpty()
+    }
 
     fun prepareShare(
         skill: AgentSkill,

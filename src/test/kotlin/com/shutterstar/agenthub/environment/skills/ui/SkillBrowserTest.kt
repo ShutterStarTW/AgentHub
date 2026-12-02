@@ -68,6 +68,24 @@ class SkillBrowserTest {
         assertTrue(files.any { it.endsWith("logo.svg") })
     }
 
+    @Test fun `discovery notes the format problems of a source and stays silent about a well-formed one`() {
+        val home = Files.createDirectories(root.resolve("home"))
+        val untidy = home.resolve(".agents/skills/Untidy_Skill")
+        writeSkillMd(untidy, "---\nname: other\ndescription: Fine.\nmodel: opus\n---\n# Title")
+        val tidy = home.resolve(".agents/skills/tidy-skill")
+        writeSkillMd(tidy, "---\nname: tidy-skill\ndescription: Fine.\n---\n# Title")
+        val discovery = SkillBrowserDiscovery(SkillDiscoveryService(listOf(SharedSkillProvider(home))))
+
+        val snapshot = discovery.discover(SkillBrowserContext(SkillScope.GLOBAL))
+
+        val notes = snapshot.sourceLint.getValue(untidy.toAbsolutePath().normalize().toString()).map { it.message }
+        assertEquals(3, notes.size)
+        assertTrue(notes.any { it.contains("\"Untidy_Skill\" is not lowercase and hyphen-separated") })
+        assertTrue(notes.any { it.contains("\"other\" differs from the folder name \"Untidy_Skill\"") })
+        assertTrue(notes.any { it.contains("model") })
+        assertFalse(snapshot.sourceLint.containsKey(tidy.toAbsolutePath().normalize().toString()))
+    }
+
     @Test fun `source statistics flag files beyond the scan depth`() {
         val home = Files.createDirectories(root.resolve("home"))
         val skillDir = home.resolve(".agents/skills/deep-skill")

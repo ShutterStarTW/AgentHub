@@ -38,29 +38,15 @@ object AgentDetector {
      * not run (shell missing, timeout, interruption). Detection uses this so a broken probe is
      * "unknown" rather than a false "not installed" that would hide the agent's data.
      */
-    fun probeCommand(command: String, executionSettings: WslSupport.Settings = WslSupport.settings): Boolean? {
+    fun probeCommand(
+        command: String,
+        executionSettings: WslSupport.Settings = WslSupport.settings,
+        start: (argv: List<String>, extraEnvironment: Map<String, String>) -> Process = ::startProcess,
+    ): Boolean? {
         var started: Process? = null
         return try {
-            val process = if (OsDetector.isWindows() && executionSettings.useWsl) {
-                // nativeCheck, not plain `command -v`: WSL's interop PATH would report every
-                // Windows-side binary (/mnt/*) as installed in the distro.
-                ProcessBuilder(WslSupport.wrapArgv(WslSupport.nativeCheck(command), executionSettings))
-                    .redirectErrorStream(true)
-                    .start()
-            } else if (OsDetector.isWindows()) {
-                ProcessBuilder("where", command)
-                    .redirectErrorStream(true)
-                    .start()
-            } else {
-                // Use zsh on macOS (default since Catalina), bash elsewhere
-                val shell = if (OsDetector.isMac()) "zsh" else "bash"
-                ProcessBuilder(shell, "-lc", "command -v $command")
-                    .redirectErrorStream(true)
-                    .apply {
-                        environment()["PATH"] = extendedPath
-                    }
-                    .start()
-            }
+            val extraEnvironment = if (OsDetector.isWindows()) emptyMap() else mapOf("PATH" to extendedPath)
+            val process = start(probeArgv(command, executionSettings), extraEnvironment)
             started = process
 
             val completed = process.waitFor(TIMEOUT_MS, TimeUnit.MILLISECONDS)
@@ -79,19 +65,35 @@ object AgentDetector {
         }
     }
 
-    /** Definitive results only: an agent whose probe could not run is left out (= unknown). */
+    /** The command line that asks the active shell whether [command] is installed. */
+    internal fun probeArgv(command: String, executionSettings: WslSupport.Settings): List<String> = when {
+        // nativeCheck, not plain `command -v`: WSL's interop PATH would report every
+        // Windows-side binary (/mnt/*) as installed in the distro.
+        OsDetector.isWindows() && executionSettings.useWsl -> WslSupport.wrapArgv(WslSupport.nativeCheck(command), executionSettings)
+        OsDetector.isWindows() -> listOf("where", command)
+        // Use zsh on macOS (default since Catalina), bash elsewhere
+        else -> listOf(if (OsDetector.isMac()) "zsh" else "bash", "-lc", "command -v $command")
+    }
+
+    private fun startProcess(argv: List<String>, extraEnvironment: Map<String, String>): Process =
+        ProcessBuilder(argv).redirectErrorStream(true).apply { environment().putAll(extraEnvironment) }.start()
+
     /** The agents and companion tools a detection checks in this environment. */
     private fun detectableAgents(executionSettings: WslSupport.Settings): List<CodingAgent> =
         (CodingAgents.all + CompanionTools.all).filterNot {
             OsDetector.isWindows() && !executionSettings.useWsl && it.unsupportedOnWindows
         }
 
-    fun detectAllAgents(executionSettings: WslSupport.Settings = WslSupport.settings): Map<String, Boolean> {
+    /** Definitive results only: an agent whose probe could not run is left out (= unknown). */
+    fun detectAllAgents(
+        executionSettings: WslSupport.Settings = WslSupport.settings,
+        probe: (command: String) -> Boolean? = { probeCommand(it, executionSettings) },
+    ): Map<String, Boolean> {
         val agents = detectableAgents(executionSettings)
         val pool = Executors.newFixedThreadPool(minOf(agents.size, 16))
         return try {
             agents
-                .map { agent -> agent.id to pool.submit(Callable { probeCommand(agent.command, executionSettings) }) }
+                .map { agent -> agent.id to pool.submit(Callable { probe(agent.command) }) }
                 .mapNotNull { (id, future) ->
                     val installed = try {
                         future.get()
@@ -263,16 +265,22 @@ object AgentDetector {
         runSilent(shellArgv(commandLine, executionSettings), timeoutSeconds)
 
     /** Unlike [shellOutput], keeps the output of a non-zero exit: status commands print "not logged in" and fail. */
-    internal fun shellOutputAnyExit(commandLine: String, timeoutSeconds: Long = 10, executionSettings: WslSupport.Settings = WslSupport.settings): String =
-        runSilentResult(shellArgv(commandLine, executionSettings), timeoutSeconds).output
+    internal fun shellOutputAnyExit(
+        commandLine: String,
+        timeoutSeconds: Long = 10,
+        executionSettings: WslSupport.Settings = WslSupport.settings,
+        environment: Map<String, String> = emptyMap(),
+    ): String = runSilentResult(shellArgv(commandLine, executionSettings), timeoutSeconds, environment).output
 
     private fun runSilent(cmd: Array<String>, timeoutSeconds: Long): String =
         runSilentResult(cmd, timeoutSeconds).let { if (it.exitCode == 0) it.output else "" }
 
-    private fun runSilentResult(cmd: Array<String>, timeoutSeconds: Long): CommandOutput {
+    private fun runSilentResult(cmd: Array<String>, timeoutSeconds: Long, environment: Map<String, String> = emptyMap()): CommandOutput {
         var process: Process? = null
         return try {
-            val running = ProcessBuilder(*cmd).redirectErrorStream(true).start().also { process = it }
+            val builder = ProcessBuilder(*cmd).redirectErrorStream(true)
+            builder.environment().putAll(environment)
+            val running = builder.start().also { process = it }
             val output = java.util.concurrent.atomic.AtomicReference("")
             val reader = Thread {
                 runCatching { ProcessSupport.readCapped(running.inputStream) }

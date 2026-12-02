@@ -36,6 +36,9 @@ Select a source to see its name, scope and state in the header, and these tabs:
   count differs from what is listed, the page explains the scan limits (counts go up to twelve
   levels). Each additional source has its own **Open SKILL.md** and **Reveal in Files**, plus
   **Resolve Conflict…** when its content differs from the shared source.
+  **Format notes** lists a folder name that is not lowercase and hyphen-separated, a missing or
+  mismatching name, a missing or too long description and non-standard frontmatter keys. Nothing is
+  blocked; skills that ship with an agent are not checked.
 - **Agents** (shared skills only) — one block per agent with its state, ownership and path, plus
   **Resync / Repair** and **Stop Sharing** where they apply.
 - **History** (only when there is history or a backup) — the most recent operations (up to 50),
@@ -65,6 +68,10 @@ Every change is planned as a dry run on a background thread, and you must review
 you click Apply. The preview lists each target's current state, planned change, path, requested
 mode, effective link/copy representation and warnings. Existing content is backed up before it is
 replaced. Apply is disabled when the plan has nothing to execute.
+
+The warnings also say when `SKILL.md` points outside the skill's own folder or uses keys outside the
+Agent Skills specification: from another folder such a reference leads somewhere else, and another
+agent may ignore the key.
 
 ## Conflicts and repair
 

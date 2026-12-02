@@ -237,7 +237,7 @@ Air is separate from JetBrains AI Assistant and does not replace it.
 | [Oh My Pi](https://omp.sh)                                                     | `omp`        | can1357     | `npm install -g @oh-my-pi/pi-coding-agent`                                      |
 | [OpenClaw](https://openclaw.ai)                                                | `openclaw`   | OpenClaw    | `npm install -g openclaw && openclaw gateway install && openclaw gateway start` |
 | [OpenCode](https://opencode.ai)                                                | `opencode`   | SST         | `npm install -g @opencode/cli`                                                  |
-| [OpenHands](https://www.openhands.dev/)                                            | `openhands`  | All Hands   | `pip install openhands-ai`                                                      |
+| [OpenHands](https://www.openhands.dev/)                                            | `openhands`  | All Hands   | `uv tool install openhands --python 3.12`                                       |
 | [Pi](https://pi.dev)                                                           | `pi`         | Mario Zechner | `npm install -g @earendil-works/pi-coding-agent`                                |
 | [Qoder CLI](https://qoder.com)                                                 | `qodercli`   | Qoder AI    | `npm install -g @qoder-ai/qodercli`                                             |
 | [Qwen Code](https://qwen.ai/qwencode)                                          | `qwen`       | Alibaba     | `npm install -g @qwen-code/qwen-code@latest`                                    |

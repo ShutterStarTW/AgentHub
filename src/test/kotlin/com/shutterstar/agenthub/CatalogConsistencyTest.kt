@@ -33,7 +33,7 @@ class CatalogConsistencyTest {
 
     @Test
     fun `every coding agent has a docs page, and every agent page belongs to an agent`() {
-        // Companion tools are described together in docs/companion-tools.md.
+        // Companion tools are described together on one page, not one page each.
         val ids = CodingAgents.all.map { it.id }.toSet()
         val pages = Files.list(Path.of("docs/agents")).use { stream ->
             stream.map { it.fileName.toString() }.filter { it.endsWith(".md") }.map { it.removeSuffix(".md") }.toList().toSet()

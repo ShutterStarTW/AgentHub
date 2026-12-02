@@ -82,7 +82,7 @@ class OpenCodeInstructionProvider(
     }
 }
 
-// A 2.0.0-tól 2.3.0-ig az OpenCode nem olvasta a CLAUDE.md-t, a 2.3.1 visszahozta.
+// OpenCode 2.0.0 to 2.3.0 did not read CLAUDE.md; 2.3.1 brought it back.
 data class OpenCodeVersion(val major: Int, val minor: Int, val patch: Int) {
     fun readsClaudeFallback(): Boolean = major != 2 || minor > 3 || (minor == 3 && patch >= 1)
 

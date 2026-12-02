@@ -1,6 +1,5 @@
 package com.shutterstar.agenthub.projects.ui
 
-import com.intellij.openapi.project.Project
 import com.intellij.ui.scale.JBUIScale
 import com.shutterstar.agenthub.CodingAgent
 import com.shutterstar.agenthub.environment.discovery.ProjectEnvironmentDiscoveryService
@@ -11,12 +10,12 @@ import com.shutterstar.agenthub.projects.model.AgentProject
 import com.shutterstar.agenthub.projects.model.DiscoveredProject
 import com.shutterstar.agenthub.projects.model.ProjectIdentity
 import com.shutterstar.agenthub.projects.resolve.ProjectStats
+import com.shutterstar.agenthub.stubProject
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
-import java.lang.reflect.Proxy
 import java.nio.file.Path
 import javax.swing.JComboBox
 import javax.swing.JTextArea
@@ -24,7 +23,7 @@ import javax.swing.SwingUtilities
 
 class ProjectDetailsStateTest {
     @Test fun `should retain launch choices across equal and changed project snapshots and IDE detection`() = onEdt {
-        val panel = ProjectDetailsPanel(project(), execute = {}, deliver = { it() })
+        val panel = ProjectDetailsPanel(stubProject(), execute = {}, deliver = { it() })
         val firstIde = ide("first")
         val secondIde = ide("second")
         applyIdes(panel, listOf(firstIde, secondIde))
@@ -55,7 +54,7 @@ class ProjectDetailsStateTest {
         var collections = 0
         val discovery = ProjectEnvironmentDiscoveryService(persist = { _, _ -> })
         val panel = ProjectDetailsPanel(
-            project(), environmentDiscovery = discovery,
+            stubProject(), environmentDiscovery = discovery,
             collectStats = { _, _ -> collections++; ProjectStats(7, false, 10, null) },
             execute = { pending.add(it) }, deliver = { it() },
         )
@@ -88,7 +87,7 @@ class ProjectDetailsStateTest {
         val deliveries = mutableListOf<() -> Unit>()
         val discovery = ProjectEnvironmentDiscoveryService(persist = { _, _ -> })
         val panel = ProjectDetailsPanel(
-            project(), environmentDiscovery = discovery,
+            stubProject(), environmentDiscovery = discovery,
             collectStats = { _, _ -> ProjectStats(99, false, 10, null) },
             execute = { pending.add(it) }, deliver = { deliveries.add(it) },
         )
@@ -129,7 +128,7 @@ class ProjectDetailsStateTest {
             discovery, cachedEnvironments = { mapOf(found.identity.id to snapshot) },
         )
         val pending = mutableListOf<() -> Unit>()
-        val panel = EnvironmentPanel(project(), discovery, agentDiscovery, execute = { pending.add(it) }, deliverResult = { it() })
+        val panel = EnvironmentPanel(stubProject(), discovery, agentDiscovery, execute = { pending.add(it) }, deliverResult = { it() })
         val scope = DetailsScope.ForAgent("codex", listOf(found))
         panel.setScope(scope)
         assertEquals(1, field<javax.swing.JTable>(panel, "comparisonTable").rowCount)
@@ -150,7 +149,7 @@ class ProjectDetailsStateTest {
     @Test fun `should preserve environment during filtering and request again after invalidation`() = onEdt {
         val discovery = ProjectEnvironmentDiscoveryService(persist = { _, _ -> })
         val pending = mutableListOf<() -> Unit>()
-        val panel = EnvironmentPanel(project(), discovery, execute = { pending.add(it) }, deliverResult = { it() })
+        val panel = EnvironmentPanel(stubProject(), discovery, execute = { pending.add(it) }, deliverResult = { it() })
         val scope = DetailsScope.ForProject(discovered())
         panel.setScope(scope)
         repeat(10) { panel.setScope(scope.copy(project = scope.project.copy())) }
@@ -165,7 +164,7 @@ class ProjectDetailsStateTest {
 
     @Test fun `should ignore non left environment activation and preserve selected row during filtering`() = onEdt {
         var opened = 0
-        val panel = EnvironmentPanel(project(), openSkill = { _, _, _, _ -> opened++ }, execute = {})
+        val panel = EnvironmentPanel(stubProject(), openSkill = { _, _, _, _ -> opened++ }, execute = {})
         val scope = DetailsScope.ForProject(discovered())
         panel.setScope(scope)
         val comparison = com.shutterstar.agenthub.environment.ui.EnvironmentComparison(
@@ -199,7 +198,7 @@ class ProjectDetailsStateTest {
         var opened = 0
         val discovery = ProjectEnvironmentDiscoveryService(persist = { _, _ -> })
         val panel = AgentsPanel(
-            project(), discovery, com.shutterstar.agenthub.environment.discovery.AgentEnvironmentDiscoveryService(discovery),
+            stubProject(), discovery, com.shutterstar.agenthub.environment.discovery.AgentEnvironmentDiscoveryService(discovery),
             openProject = { opened++ }, installationStatus = { "" },
         )
         val details = field<Any>(panel, "detailsPanel")
@@ -240,18 +239,6 @@ class ProjectDetailsStateTest {
     @Suppress("UNCHECKED_CAST")
     private fun <T> field(panel: Any, name: String): T = panel.javaClass.getDeclaredField(name)
         .apply { isAccessible = true }.get(panel) as T
-
-    private fun project(): Project = Proxy.newProxyInstance(Project::class.java.classLoader, arrayOf(Project::class.java)) { _, method, _ ->
-        when (method.name) {
-            "isDisposed" -> false
-            "getName" -> "Test"
-            else -> when (method.returnType) {
-                Boolean::class.javaPrimitiveType -> false
-                Int::class.javaPrimitiveType -> 0
-                else -> null
-            }
-        }
-    } as Project
 
     private fun onEdt(action: () -> Unit) = SwingUtilities.invokeAndWait(action)
 

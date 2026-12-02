@@ -71,6 +71,18 @@ internal object SkillMetadataParser {
         )
     }
 
+    /** The keys at the top level of the frontmatter, in file order; null when there is no closed frontmatter block. */
+    fun topLevelKeys(content: String): List<String>? {
+        val lines = content.removePrefix("﻿").lineSequence().toList()
+        if (lines.firstOrNull()?.trim() != FRONTMATTER_DELIMITER) return null
+        val closing = lines.drop(1).indexOfFirst { it.trim() == FRONTMATTER_DELIMITER }.takeIf { it >= 0 } ?: return null
+        return lines.subList(1, closing + 1).mapNotNull { line ->
+            val separator = line.indexOf(':')
+            val nested = line.isBlank() || line.first().isWhitespace() || line.startsWith("#") || line.startsWith("-")
+            if (nested || separator <= 0) null else line.substring(0, separator).trim().takeIf(String::isNotEmpty)
+        }
+    }
+
     private fun firstHeading(lines: List<String>): String? = lines
         .firstOrNull { it.trimStart().startsWith(HEADING_PREFIX) }
         ?.trimStart()

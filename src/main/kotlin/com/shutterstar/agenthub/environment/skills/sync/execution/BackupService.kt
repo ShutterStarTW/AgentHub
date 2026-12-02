@@ -13,9 +13,8 @@ import java.nio.file.Path
 import java.time.Instant
 
 /**
- * Pure JDK, unit-testable with `@TempDir` — `backupRoot` is always caller-supplied rather than
- * resolved via IntelliJ Platform APIs, so the project-local-vs-global-app-storage policy (spec §20)
- * stays a future UI-layer concern, not baked in here.
+ * Pure JDK, unit-testable with `@TempDir`. `backupRoot` is always supplied by the caller, so choosing
+ * between project-local and global storage stays a UI-layer concern.
  */
 class BackupService(
     private val copyStrategy: FileLinkStrategy = CopyStrategy(),

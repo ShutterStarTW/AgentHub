@@ -59,8 +59,8 @@ private data class PlanContext(
  * `KEEP_CANONICAL`/`KEEP_TARGET`/`CANCEL`/`KEEP_BOTH` are all implemented (each its own private
  * method — [planKeepCanonical], [planKeepTarget], [planKeepBoth]). `KEEP_BOTH` only ever copies the
  * diverged target's content to a new, caller-chosen name next to itself — it never fabricates a
- * `SkillIdentity` for the copy (that stays Milestone 2 discovery-layer scope this service doesn't
- * own); discovery finds it as its own skill, with its own identity, next scan.
+ * `SkillIdentity` for the copy (identities belong to the discovery layer, not to this service);
+ * discovery finds it as its own skill, with its own identity, on the next scan.
  */
 internal class SkillSyncRequestPlanner(
     private val canonicalResolver: CanonicalSkillResolver,
@@ -254,9 +254,8 @@ internal class SkillSyncRequestPlanner(
     // original target and the canonical completely untouched — deliberately not "resolving" the
     // conflict at the original location, since the user chose to keep both, not to pick a winner
     // there. Discovery finds the copy as its own skill on the next scan (a fresh SkillIdentity from
-    // its new normalized name), so this never fabricates an identity itself — that stays
-    // Milestone 2 discovery-layer scope, per this class's own doc comment; sync only ever moves
-    // files.
+    // its new normalized name), so this never fabricates an identity itself: that belongs to the
+    // discovery layer, and sync only ever moves files.
     private fun planKeepBoth(
         context: PlanContext,
         request: SkillSyncRequest.ResolveConflict,

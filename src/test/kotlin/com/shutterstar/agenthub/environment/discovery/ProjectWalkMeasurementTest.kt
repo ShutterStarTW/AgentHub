@@ -12,7 +12,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** How often one project-scoped discovery walks the same monorepo (see PROJECT_FILE_INVENTORY_PLAN.md). */
+/** How often one project-scoped discovery walks the same monorepo. */
 class ProjectWalkMeasurementTest {
     @TempDir
     lateinit var temporaryDirectory: Path

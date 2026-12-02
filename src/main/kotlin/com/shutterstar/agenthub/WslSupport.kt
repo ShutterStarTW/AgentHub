@@ -92,7 +92,7 @@ object WslSupport {
     /** Distro-native `command -v`: exit 0 only when [binary] resolves outside /mnt (see [HAS_FN]). */
     fun nativeCheck(binary: String): String = "$HAS_FN __lb_has $binary"
 
-    // W1: install/update hints assume the package manager exists in the distro, but a fresh
+    // Install/update hints assume the package manager exists in the distro, but a fresh
     // Ubuntu ships neither pip nor npm. Each guard installs a same-named shell function only
     // when the distro-native binary is missing, so `a || pip …` fallback chains still reach `a`
     // and only the actual pip call is intercepted: pip is aliased to pip3 when only that exists,

@@ -2,8 +2,6 @@ package com.shutterstar.agenthub.projects.ui
 
 import com.intellij.icons.AllIcons
 
-import com.intellij.notification.NotificationType
-import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
@@ -19,20 +17,14 @@ import com.shutterstar.agenthub.AgentDetector
 import com.shutterstar.agenthub.AgentSettingsState
 import com.shutterstar.agenthub.DetectionResultsWatcher
 import com.shutterstar.agenthub.TerminalCommandRunner
-import com.shutterstar.agenthub.UserFacingError
-import com.shutterstar.agenthub.AgentRuntime
-import com.shutterstar.agenthub.WslSupport
 import com.shutterstar.agenthub.environment.config.discovery.ConfigDiscoveryService
 import com.shutterstar.agenthub.environment.discovery.AgentEnvironmentDiscoveryService
 import com.shutterstar.agenthub.environment.discovery.ProjectEnvironmentDiscoveryService
 import com.shutterstar.agenthub.environment.instructions.discovery.InstructionDiscoveryService
 import com.shutterstar.agenthub.environment.mcp.discovery.McpDiscoveryService
-import com.shutterstar.agenthub.environment.model.ProjectEnvironment
-import com.shutterstar.agenthub.environment.model.visibleTo
 import com.shutterstar.agenthub.environment.persistence.EnvironmentIndexService
 import com.shutterstar.agenthub.environment.persistence.SkillBrowserIndexService
 import com.shutterstar.agenthub.environment.skills.discovery.SkillDiscoveryService
-import com.shutterstar.agenthub.environment.skills.model.AgentSkill
 import com.shutterstar.agenthub.environment.skills.model.SkillScope
 import com.shutterstar.agenthub.environment.skills.sync.SkillSyncApplicationService
 import com.shutterstar.agenthub.environment.skills.sync.persistence.SkillOwnershipStateService
@@ -41,22 +33,14 @@ import com.shutterstar.agenthub.environment.skills.sync.persistence.SkillSyncSet
 import com.shutterstar.agenthub.environment.skills.ui.SkillBrowserContext
 import com.shutterstar.agenthub.environment.skills.ui.SkillBrowserController
 import com.shutterstar.agenthub.environment.skills.ui.SkillBrowserDiscovery
-import com.shutterstar.agenthub.environment.skills.ui.SkillBrowserModel
-import com.shutterstar.agenthub.environment.skills.ui.SkillBrowserSnapshot
-import com.shutterstar.agenthub.environment.skills.ui.SourceStat
+import com.shutterstar.agenthub.environment.skills.ui.SkillSnapshotCache
 import com.shutterstar.agenthub.environment.skills.ui.SkillBrowserState
 import com.shutterstar.agenthub.environment.skills.ui.SkillMutationController
-import com.shutterstar.agenthub.environment.skills.ui.SkillOccurrenceRow
 import com.shutterstar.agenthub.environment.skills.sync.UndoAvailability
 import com.shutterstar.agenthub.environment.skills.ui.SkillHistoryItem
 import com.shutterstar.agenthub.environment.skills.ui.SkillSyncSettingsDialog
 import com.shutterstar.agenthub.environment.skills.ui.SkillsPanel
-import com.shutterstar.agenthub.environment.ui.EnvironmentUiModel
 import com.shutterstar.agenthub.projects.launch.NativeImportCommands
-import com.shutterstar.agenthub.projects.launch.NativeResumeCommands
-import com.shutterstar.agenthub.projects.launch.ResumeTabTitle
-import com.shutterstar.agenthub.projects.launch.RunningSessionProbe
-import com.shutterstar.agenthub.projects.model.AgentSession
 import com.shutterstar.agenthub.projects.discovery.AgentProjectProviders
 import com.shutterstar.agenthub.projects.model.DiscoveredProject
 import com.shutterstar.agenthub.projects.model.ProjectIdentity
@@ -82,8 +66,6 @@ import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
-import java.util.logging.Level
-import java.util.logging.Logger
 import javax.swing.Box
 import javax.swing.BoxLayout
 import javax.swing.JButton
@@ -119,11 +101,28 @@ class AgentHubToolWindowPanel(
     private val agentEnvironmentDiscovery = AgentEnvironmentDiscoveryService(environmentDiscovery, isAgentVisible = isAgentVisible)
     // One list/details divider position for the Projects, Agents and Skills tabs.
     private val splitProportion = SharedSplitProportion()
+    private val environmentSummaries: EnvironmentSummaryCoordinator = EnvironmentSummaryCoordinator(
+        environmentDiscovery = environmentDiscovery,
+        agentEnvironmentDiscovery = agentEnvironmentDiscovery,
+        cachedEnvironment = { EnvironmentIndexService.getInstance().cachedEnvironment(it) },
+        projects = { projects },
+        sessionlessAgentIds = ::sessionlessAgentIds,
+        publishProjectLabels = { projectsPanel.setEnvironmentLabels(it) },
+        publishAgentLabels = { agentsPanel.setEnvironmentLabels(it) },
+        refreshDetails = {
+            projectsPanel.refreshDetails()
+            agentsPanel.refreshDetails()
+        },
+        executor = { ApplicationManager.getApplication().executeOnPooledThread(it) },
+        deliver = { callback -> ApplicationManager.getApplication().invokeLater({ callback() }, ModalityState.any()) },
+        isDisposed = { disposed || project.isDisposed },
+    )
+    private val sessionLauncher = SessionLauncher(project) { disposed }
     private val sessionActions = SessionActions(
-        resume = ::resumeSession,
-        openTranscript = ::openTranscript,
-        reveal = ::revealTranscript,
-        openIn = ::openSessionIn,
+        resume = sessionLauncher::resume,
+        openTranscript = sessionLauncher::openTranscript,
+        reveal = sessionLauncher::revealTranscript,
+        openIn = sessionLauncher::openIn,
         importTargets = { session -> NativeImportCommands.targets(session.agentId, session.nativeResumeId).filter(isAgentVisible) },
     )
     private val projectsPanel = ProjectsPanel(
@@ -133,8 +132,8 @@ class AgentHubToolWindowPanel(
         openSkill = ::navigateToSkill,
         sessionActions = sessionActions,
         splitProportion = splitProportion,
-        retryEnvironment = ::retryProjectEnvironmentSummary,
-        hasEnvironmentFailure = ::hasProjectEnvironmentFailure,
+        retryEnvironment = environmentSummaries::retryProject,
+        hasEnvironmentFailure = environmentSummaries::hasProjectFailure,
     )
     private val agentsPanel = AgentsPanel(
         project,
@@ -144,8 +143,8 @@ class AgentHubToolWindowPanel(
         openProject = ::navigateToProject,
         sessionActions = sessionActions,
         splitProportion = splitProportion,
-        retryEnvironment = ::retryAgentEnvironmentSummary,
-        hasEnvironmentFailure = ::hasAgentEnvironmentFailure,
+        retryEnvironment = environmentSummaries::retryAgent,
+        hasEnvironmentFailure = environmentSummaries::hasAgentFailure,
         signInToUsage = { agentId -> signInToUsage(agentId) },
     )
     private val skillSyncService = SkillSyncApplicationService.getInstance()
@@ -209,6 +208,13 @@ class AgentHubToolWindowPanel(
         backupSkillIds = { skills, context -> skillSyncService.skillIdsWithBackups(skills, context.scope, context.project) },
         projectsWithSkills = { skillProjectsWithSkills },
     )
+    private val skillSnapshotCache = SkillSnapshotCache(
+        indexedSkills = { SkillBrowserIndexService.getInstance().cachedSkills(it) },
+        cachedLinkPaths = { SkillBrowserIndexService.getInstance().cachedLinkPaths(it) },
+        savedEnvironments = { EnvironmentIndexService.getInstance().cachedEnvironments() },
+        isAgentVisible = isAgentVisible,
+        projects = { projects },
+    )
     private val skillsController: SkillBrowserController = SkillBrowserController(
         executor = { ApplicationManager.getApplication().executeOnPooledThread(it) },
         deliver = { callback -> ApplicationManager.getApplication().invokeLater({
@@ -226,7 +232,7 @@ class AgentHubToolWindowPanel(
                 }
             }
         },
-        cachedSnapshot = ::cachedSkillSnapshot,
+        cachedSnapshot = skillSnapshotCache::snapshot,
         changed = ::onSkillsStateChanged,
     )
     private val skillMutationController = SkillMutationController(
@@ -243,7 +249,7 @@ class AgentHubToolWindowPanel(
             environmentDiscovery.invalidateAll()
             projectsPanel.refreshDetails()
             agentsPanel.refreshDetails()
-            updateEnvironmentSummaries()
+            environmentSummaries.update()
             if (selector != null) skillsPanel.refreshPreferring(selector) else skillsPanel.refresh()
         },
     )
@@ -365,13 +371,6 @@ class AgentHubToolWindowPanel(
         render()
     }
     private val skillProjectScanGeneration = AtomicLong()
-    private val environmentSummaryGeneration = AtomicLong()
-    /** Set before the init block runs: the first scan there must be remembered. */
-    private var environmentScanKey: EnvironmentScanKey? = null
-    private var projectEnvironmentLabels: Map<String, String> = emptyMap()
-    private var agentEnvironmentLabels: Map<String, String> = emptyMap()
-    private val environmentSummaryResults = mutableMapOf<String, Result<ProjectEnvironment>>()
-    private var environmentSummaryProjectsByAgent: Map<String, List<DiscoveredProject>> = emptyMap()
     /** Candidate list for the "all projects" skill-scope selection; kept current by [updateSkillProjects]. */
     private var skillProjectsWithSkills: List<DiscoveredProject> = emptyList()
     private val refreshSubscription = indexService.addRefreshListener {
@@ -380,7 +379,7 @@ class AgentHubToolWindowPanel(
                 // A refresh initiated elsewhere must also invalidate this window's detail caches - unless it
                 // found the same projects and agents, in which case the environments are still current (they
                 // also expire by themselves after a few minutes).
-                if (!refreshing && environmentInputs(indexService.cachedProjects()) != environmentInputs(projects)) {
+                if (!refreshing && EnvironmentSummaryCoordinator.inputs(indexService.cachedProjects()) != EnvironmentSummaryCoordinator.inputs(projects)) {
                     environmentDiscovery.invalidateAll()
                 }
                 reloadFromCache()
@@ -576,7 +575,7 @@ class AgentHubToolWindowPanel(
     private fun reloadFromCache() {
         projects = indexService.cachedProjects()
         updateSkillProjects()
-        updateEnvironmentSummaries()
+        environmentSummaries.update()
         refreshUsage()
         render()
     }
@@ -585,154 +584,6 @@ class AgentHubToolWindowPanel(
     private fun sessionlessAgentIds(): Set<String> {
         val withSessions = projects.flatMapTo(mutableSetOf()) { project -> project.agents.map { it.agentId } }
         return DISCOVERABLE_AGENT_IDS.filterTo(sortedSetOf()) { it !in withSessions && isAgentVisible(it) }
-    }
-
-    /** What the running/finished environment scan was started for; an identical request needs no new scan. */
-    private data class EnvironmentScanKey(
-        val cacheGeneration: Long,
-        val projects: List<Triple<String, String?, Set<String>>>,
-        val sessionlessAgents: Set<String>,
-    )
-
-
-    /** The parts of a project list its environment depends on (not session counts or activity times). */
-    private fun environmentInputs(list: List<DiscoveredProject>): List<Triple<String, String?, Set<String>>> =
-        list.map { Triple(it.identity.id, it.path, it.agents.mapTo(mutableSetOf()) { relation -> relation.agentId }) }
-
-    private fun updateEnvironmentSummaries() {
-        val candidates = projects.toList()
-        val sessionless = sessionlessAgentIds()
-        val scanKey = EnvironmentScanKey(environmentDiscovery.generation, environmentInputs(candidates), sessionless)
-        // Same projects, same agents and no cache invalidation since the last scan: its results (or its
-        // still-running scan) are current. Failures are retried explicitly, which bumps the generation.
-        if (scanKey == environmentScanKey) {
-            publishEnvironmentSummaryLabels()
-            return
-        }
-        environmentScanKey = scanKey
-        val ticket = environmentSummaryGeneration.incrementAndGet()
-        environmentSummaryResults.clear()
-        candidates.forEach { candidate ->
-            val cached = EnvironmentIndexService.getInstance().cachedEnvironment(candidate.identity.id)
-            if (cached != null) {
-                val visible = cached.visibleTo(candidate.agents.mapTo(mutableSetOf()) { it.agentId })
-                environmentSummaryResults[candidate.identity.id] = Result.success(visible)
-            }
-        }
-        environmentSummaryProjectsByAgent = candidates.flatMap { candidate ->
-            candidate.agents.map { relation -> relation.agentId to candidate }
-        }.groupBy({ it.first }, { it.second })
-        projectEnvironmentLabels = candidates.associate { candidate ->
-            candidate.identity.id to (
-                environmentSummaryResults[candidate.identity.id]?.getOrNull()
-                    ?.let { EnvironmentUiModel.summaryLabel(EnvironmentUiModel.summary(it)) }
-                    ?: SCANNING_ENVIRONMENT
-            )
-        }
-        agentEnvironmentLabels = environmentSummaryProjectsByAgent.keys.associateWith(::agentEnvironmentLabel) +
-            sessionless.associateWith { SCANNING_ENVIRONMENT }
-        publishEnvironmentSummaryLabels()
-        ApplicationManager.getApplication().executeOnPooledThread {
-            candidates.forEach { candidate ->
-                if (ticket != environmentSummaryGeneration.get()) return@executeOnPooledThread
-                scanProjectEnvironmentSummary(candidate, ticket)
-            }
-            sessionless.forEach { agentId ->
-                if (ticket != environmentSummaryGeneration.get()) return@executeOnPooledThread
-                scanSessionlessAgentEnvironment(agentId, ticket)
-            }
-        }
-    }
-
-    /** An installed agent without sessions has no project to scan: its summary is its global environment. */
-    private fun scanSessionlessAgentEnvironment(agentId: String, ticket: Long) {
-        val result = runCatching { agentEnvironmentDiscovery.discover(agentId, emptyList()) }
-        result.onFailure { error -> LOG.log(Level.WARNING, "Environment summary failed for agent $agentId", error) }
-        ApplicationManager.getApplication().invokeLater({
-            if (disposed || project.isDisposed || ticket != environmentSummaryGeneration.get()) return@invokeLater
-            agentEnvironmentLabels = agentEnvironmentLabels + (
-                agentId to result.fold(
-                    onSuccess = { EnvironmentUiModel.agentSummaryLabel(EnvironmentUiModel.agentSummary(it), it.warnings.size) },
-                    onFailure = { ENVIRONMENT_UNAVAILABLE },
-                )
-            )
-            publishEnvironmentSummaryLabels()
-        }, ModalityState.any())
-    }
-
-    private fun scanProjectEnvironmentSummary(candidate: DiscoveredProject, ticket: Long) {
-        val result = runCatching { environmentDiscovery.discover(candidate) }
-        result.onFailure { error ->
-            LOG.log(Level.WARNING, "Environment summary failed for ${candidate.identity.id}", error)
-        }
-        ApplicationManager.getApplication().invokeLater({
-            if (disposed || project.isDisposed || ticket != environmentSummaryGeneration.get()) return@invokeLater
-            environmentSummaryResults[candidate.identity.id] = result
-            projectEnvironmentLabels = projectEnvironmentLabels + (
-                candidate.identity.id to result.fold(
-                    onSuccess = { EnvironmentUiModel.summaryLabel(EnvironmentUiModel.summary(it)) },
-                    onFailure = { ENVIRONMENT_UNAVAILABLE },
-                )
-            )
-            candidate.agents.forEach { relation ->
-                agentEnvironmentLabels = agentEnvironmentLabels + (relation.agentId to agentEnvironmentLabel(relation.agentId))
-            }
-            publishEnvironmentSummaryLabels()
-        }, ModalityState.any())
-    }
-
-    private fun agentEnvironmentLabel(agentId: String): String {
-        val related = environmentSummaryProjectsByAgent[agentId].orEmpty()
-        val completed = related.mapNotNull { environmentSummaryResults[it.identity.id] }
-        val successful = completed.mapNotNull(Result<ProjectEnvironment>::getOrNull)
-        val failed = completed.count(Result<ProjectEnvironment>::isFailure)
-        val pending = related.size - completed.size
-        val summary = successful.takeIf { it.isNotEmpty() }?.let { environments ->
-            val perProject = environments.map { environment -> environmentDiscovery.forAgent(environment, agentId) }
-            val aggregate = agentEnvironmentDiscovery.aggregate(agentId, perProject)
-            EnvironmentUiModel.agentSummaryLabel(EnvironmentUiModel.agentSummary(aggregate), aggregate.warnings.size)
-        }?.takeUnless { it == "No environment items" && (pending > 0 || failed > 0) }
-        return when {
-            pending > 0 -> listOfNotNull(summary, "Scanning environment… ${completed.size}/${related.size} projects").joinToString(" · ")
-            failed > 0 -> listOfNotNull(summary, "$failed project${if (failed == 1) "" else "s"} unavailable · Retry from the row menu or details")
-                .joinToString(" · ")
-            else -> summary ?: "No environment items"
-        }
-    }
-
-    private fun publishEnvironmentSummaryLabels() {
-        projectsPanel.setEnvironmentLabels(projectEnvironmentLabels)
-        agentsPanel.setEnvironmentLabels(agentEnvironmentLabels)
-    }
-
-    private fun hasProjectEnvironmentFailure(projectId: String): Boolean =
-        environmentSummaryResults[projectId]?.isFailure == true
-
-    private fun hasAgentEnvironmentFailure(agentId: String): Boolean =
-        environmentSummaryProjectsByAgent[agentId].orEmpty().any(::projectEnvironmentFailed)
-
-    private fun projectEnvironmentFailed(candidate: DiscoveredProject): Boolean =
-        hasProjectEnvironmentFailure(candidate.identity.id)
-
-    private fun retryProjectEnvironmentSummary(projectId: String) {
-        val candidate = projects.firstOrNull { it.identity.id == projectId } ?: return
-        if (!hasProjectEnvironmentFailure(projectId)) return
-        environmentDiscovery.invalidateAll()
-        projectsPanel.refreshDetails()
-        agentsPanel.refreshDetails()
-        environmentSummaryResults.remove(projectId)
-        projectEnvironmentLabels = projectEnvironmentLabels + (projectId to SCANNING_ENVIRONMENT)
-        candidate.agents.forEach { relation ->
-            agentEnvironmentLabels = agentEnvironmentLabels + (relation.agentId to agentEnvironmentLabel(relation.agentId))
-        }
-        publishEnvironmentSummaryLabels()
-        val ticket = environmentSummaryGeneration.get()
-        ApplicationManager.getApplication().executeOnPooledThread { scanProjectEnvironmentSummary(candidate, ticket) }
-    }
-
-    private fun retryAgentEnvironmentSummary(agentId: String) {
-        environmentSummaryProjectsByAgent[agentId].orEmpty().filter(::projectEnvironmentFailed)
-            .forEach { retryProjectEnvironmentSummary(it.identity.id) }
     }
 
     private fun updateSkillProjects() {
@@ -759,58 +610,6 @@ class AgentHubToolWindowPanel(
                 }
             }, ModalityState.any())
         }
-    }
-
-    /** Shows saved skill metadata while the live filesystem scan is running. */
-    private fun cachedSkillSnapshot(context: SkillBrowserContext): SkillBrowserSnapshot? {
-        val indexed = SkillBrowserIndexService.getInstance().cachedSkills(context.key)
-        val savedEnvironments = EnvironmentIndexService.getInstance().cachedEnvironments()
-        fun visibleSkills(skills: List<AgentSkill>) = skills.mapNotNull { skill ->
-            val visible = skill.compatibleAgents.filterTo(mutableSetOf(), isAgentVisible)
-            if (visible.isEmpty()) null else skill.copy(
-                compatibleAgents = visible,
-                sources = skill.sources.filter { it.agentId == null || isAgentVisible(it.agentId) },
-            )
-        }
-        if (indexed.isNotEmpty() && (context.scope != SkillScope.PROJECT || context.project != null)) {
-            return visibleSkills(indexed).takeIf { it.isNotEmpty() }?.let {
-                // Link-ness is part of what the list looks like (links fold into their source), so it is cached too.
-                val links = SkillBrowserIndexService.getInstance().cachedLinkPaths(context.key)
-                SkillBrowserSnapshot(context, it, sourceStats = links.associateWith { SourceStat(0, 0L, isLink = true) })
-            }
-        }
-        if (context.scope == SkillScope.GLOBAL) {
-            val merged = savedEnvironments.values.flatMap { it.skills }
-                .filter { it.scope == SkillScope.GLOBAL }
-                .groupBy { it.identity.id }
-                .values.map { copies ->
-                    copies.first().copy(
-                        sources = copies.flatMap { it.sources }.distinctBy { it.agentId to it.path },
-                        compatibleAgents = copies.flatMapTo(mutableSetOf()) { it.compatibleAgents },
-                    )
-                }
-            val skills = visibleSkills(merged)
-            return skills.takeIf { it.isNotEmpty() }?.let {
-                SkillBrowserSnapshot(context, it)
-            }
-        }
-        val scoped = if (context.project != null) listOf(context.project) else projects
-        val perProject = scoped.mapNotNull { candidate ->
-            val skills = visibleSkills(savedEnvironments[candidate.identity.id]?.skills.orEmpty()
-                .filter { it.scope == SkillScope.PROJECT })
-            if (skills.isEmpty()) null else SkillBrowserContext(SkillScope.PROJECT, candidate) to skills
-        }
-        if (perProject.isEmpty()) return null
-        if (context.project != null) {
-            return SkillBrowserSnapshot(context, perProject.single().second)
-        }
-        return SkillBrowserSnapshot(
-            context,
-            perProject.flatMap { it.second },
-            rows = perProject.flatMap { (projectContext, skills) ->
-                SkillBrowserModel.rows(projectContext, skills)
-            },
-        )
     }
 
     private fun onSkillsStateChanged(state: SkillBrowserState) {
@@ -870,7 +669,7 @@ class AgentHubToolWindowPanel(
                 if (error == null) {
                     projects = indexService.cachedProjects()
                     updateSkillProjects()
-                    updateEnvironmentSummaries()
+                    environmentSummaries.update()
                     refreshUsage()
                     val warningStatus = result.warnings.takeIf { it.isNotEmpty() }?.joinToString(", ") { warning ->
                         "${AgentHubUiComponents.displayName(warning.agentId)}: ${warning.message}"
@@ -938,7 +737,7 @@ class AgentHubToolWindowPanel(
         KeyboardFocusManager.getCurrentKeyboardFocusManager()
             .removePropertyChangeListener("permanentFocusOwner", sharedFocusListener)
         skillProjectScanGeneration.incrementAndGet()
-        environmentSummaryGeneration.incrementAndGet()
+        environmentSummaries.dispose()
         refreshSpinner.dispose()
         skillsController.close()
         skillMutationController.close()
@@ -976,106 +775,6 @@ class AgentHubToolWindowPanel(
             }, ModalityState.any())
         }
     }
-
-    /**
-     * Native resume (Milestone 5, minimal slice): reopen [session] with its own agent in a new IDE
-     * terminal, in the session's project directory. The transcript file is re-checked first so a
-     * session whose store was cleaned up since the last index refresh does not start a bare agent.
-     */
-    private fun resumeSession(session: AgentSession) {
-        if (NativeResumeCommands.command(session.agentId, session.nativeResumeId) == null) return
-        val settings = AgentSettingsState.getInstance()
-        val snapshot = settings.executionSnapshot()
-        ApplicationManager.getApplication().executeOnPooledThread {
-            val transcriptMissing = session.sourcePath
-                ?.let { path -> runCatching { !Files.exists(Path.of(path)) }.getOrDefault(true) }
-                ?: false
-            // Blocking `--help` probe of the installed CLI — decides which optional flags to pass.
-            val command = NativeResumeCommands.command(session.agentId, session.nativeResumeId) { AgentDetector.shellOutput(it, executionSettings = snapshot.settings) }
-                ?: return@executeOnPooledThread
-            val workingDirectory = com.shutterstar.agenthub.projects.launch.SessionLaunchDirectory.resolve(session.projectPath)
-            val holder = session.nativeResumeId?.let { RunningSessionProbe.find(session.agentId, it) }
-            ApplicationManager.getApplication().invokeLater({
-                if (disposed || project.isDisposed) return@invokeLater
-                if (!settings.isExecutionCurrent(snapshot)) return@invokeLater
-                if (transcriptMissing) {
-                    DetectionResultsWatcher.showNotification(
-                        project,
-                        "Resume session",
-                        "The session file is no longer available. Refresh the project index.",
-                        NotificationType.WARNING,
-                    )
-                    return@invokeLater
-                }
-                if (workingDirectory == null) {
-                    DetectionResultsWatcher.showNotification(
-                        project, "Resume session",
-                        "The session project directory is unavailable. Refresh the project index; the agent was not started.",
-                        NotificationType.WARNING,
-                    )
-                    return@invokeLater
-                }
-                val agentName = AgentHubUiComponents.displayName(session.agentId)
-                if (holder != null) {
-                    val openAnyway = Messages.showYesNoDialog(
-                        project,
-                        "This $agentName session is already open in a running process (PID ${holder.pid}). " +
-                            "Opening it twice can conflict or be refused by the agent.",
-                        "Resume session",
-                        "Open Anyway",
-                        "Cancel",
-                        Messages.getWarningIcon(),
-                    ) == Messages.YES
-                    if (!openAnyway) return@invokeLater
-                }
-                val label = ResumeTabTitle.label(session.title ?: session.firstMessage, session.id)
-                TerminalCommandRunner.run(project, "🤖 $agentName · $label", command, workingDirectory)
-            }, ModalityState.any())
-        }
-    }
-
-    /**
-     * Cross-agent open: starts [targetAgentId]'s own importer for [session] (see [NativeImportCommands])
-     * in the session's project directory. AgentHub only launches the command; the target agent reads
-     * the source transcript and writes its own session store.
-     */
-    private fun openSessionIn(session: AgentSession, targetAgentId: String) {
-        val command = NativeImportCommands.command(session.agentId, targetAgentId, session.nativeResumeId) ?: return
-        ApplicationManager.getApplication().executeOnPooledThread {
-            val transcriptMissing = session.sourcePath
-                ?.let { path -> runCatching { !Files.exists(Path.of(path)) }.getOrDefault(true) }
-                ?: true
-            val workingDirectory = com.shutterstar.agenthub.projects.launch.SessionLaunchDirectory.resolve(session.projectPath)
-            ApplicationManager.getApplication().invokeLater({
-                if (disposed || project.isDisposed) return@invokeLater
-                val warning = when {
-                    transcriptMissing -> "The session file is no longer available. Refresh the project index."
-                    workingDirectory == null -> "The session project directory is unavailable. Refresh the project index; the agent was not started."
-                    else -> null
-                }
-                if (warning != null) {
-                    DetectionResultsWatcher.showNotification(project, "Open session in another agent", warning, NotificationType.WARNING)
-                    return@invokeLater
-                }
-                val label = ResumeTabTitle.label(session.title ?: session.firstMessage, session.id)
-                TerminalCommandRunner.run(project, "🤖 ${AgentHubUiComponents.displayName(targetAgentId)} · $label", command, workingDirectory!!)
-            }, ModalityState.any())
-        }
-    }
-
-    private fun openTranscript(session: AgentSession) = AgentHubFileActions.open(
-        project,
-        session.sourcePath,
-        "Open transcript",
-        "The session file is no longer available. Refresh the project index.",
-    ) { disposed }
-
-    private fun revealTranscript(session: AgentSession) = AgentHubFileActions.reveal(
-        project,
-        session.sourcePath,
-        "Reveal transcript",
-        "The session file is no longer available. Refresh the project index.",
-    ) { disposed }
 
     /** Deep link from the Agents tab's project list: show that project on the Projects tab. */
     private fun navigateToProject(projectId: String) {
@@ -1122,7 +821,6 @@ class AgentHubToolWindowPanel(
     }
 
     companion object {
-        private val LOG = Logger.getLogger(AgentHubToolWindowPanel::class.java.name)
         /** The History page lists this many newest operations of a skill (the audit trail itself is capped at 1000). */
         private const val HISTORY_PAGE_LIMIT = 50
         /** A plain success message in the Skills status line fades after this long. */
@@ -1133,8 +831,6 @@ class AgentHubToolWindowPanel(
         private val SHARED_CHECK_MIN_INTERVAL_NANOS = java.util.concurrent.TimeUnit.SECONDS.toNanos(3)
         private const val CARD_MAIN = "main"
         private const val CARD_CHECKING = "checking"
-        private const val SCANNING_ENVIRONMENT = "Scanning environment…"
-        private const val ENVIRONMENT_UNAVAILABLE = "Environment unavailable · Retry from the row menu or details"
         // ProjectIndexService is an app-level singleton shared across all open project windows;
         // only cancel its in-flight refresh once the last observing panel is gone.
         private val activePanelCount = AtomicInteger(0)

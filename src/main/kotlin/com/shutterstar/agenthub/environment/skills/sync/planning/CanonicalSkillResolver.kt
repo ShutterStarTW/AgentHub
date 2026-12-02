@@ -5,7 +5,7 @@ import com.shutterstar.agenthub.environment.skills.model.AgentSkill
 import java.nio.file.Path
 
 /**
- * Bridges Milestone 2's [AgentSkill] (discovery-time aggregation) into the planning-time input
+ * Bridges the discovery-time [AgentSkill] aggregation into the planning-time input
  * the sync planner needs. Reuses [SkillFingerprint]'s single-file `SKILL.md` convention so the
  * canonical fingerprint stays comparable with what [com.shutterstar.agenthub.environment.skills.discovery.SkillDiscoveryService]
  * already computed for consistency checks.

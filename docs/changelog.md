@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.12
+
+*2026-12-02*
+
+- Reading the Antigravity limits no longer flashes a terminal window on Windows.
+- The skill details show **Format notes**: a folder name or `SKILL.md` frontmatter that differs from the Agent Skills specification.
+- The sync preview warns when `SKILL.md` points outside the skill's own folder or uses frontmatter keys another agent may not know.
+- **OpenHands** installs the CLI package with `uv tool install openhands --python 3.12`; the previous command installed a library without an `openhands` command.
+- The Skills tab shows the cached list on its first opening even when the cached index only holds skills of hidden agents.
+
 ## 1.3.11
 
 *2026-11-27*

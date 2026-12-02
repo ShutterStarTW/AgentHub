@@ -137,6 +137,14 @@
         </ul>
     ]]></description>
     <change-notes><![CDATA[
+        <p><b>1.3.12</b></p>
+        <ul>
+            <li>Reading the Antigravity limits no longer flashes a terminal window on Windows.</li>
+            <li>The skill details show <b>Format notes</b>: a folder name or <code>SKILL.md</code> frontmatter that differs from the Agent Skills specification.</li>
+            <li>The sync preview warns when <code>SKILL.md</code> points outside the skill's own folder or uses frontmatter keys another agent may not know.</li>
+            <li><b>OpenHands</b> installs the CLI package with <code>uv tool install openhands --python 3.12</code>; the previous command installed a library without an <code>openhands</code> command.</li>
+            <li>The Skills tab shows the cached list on its first opening even when the cached index only holds skills of hidden agents.</li>
+        </ul>
         <p><b>1.3.11</b></p>
         <ul>
             <li>Each project folder is read once for all agents instead of once per agent, so opening a large project is faster.</li>

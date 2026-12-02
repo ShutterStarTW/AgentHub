@@ -1,5 +1,6 @@
 package com.shutterstar.agenthub.usage.discovery
 
+import com.shutterstar.agenthub.OsDetector
 import com.shutterstar.agenthub.usage.model.UsageResetCredits
 import com.shutterstar.agenthub.usage.model.UsageSourceKind
 import com.shutterstar.agenthub.usage.model.UsageStatus
@@ -152,6 +153,15 @@ class HeadlessUsageProvidersTest {
 
         assertNull(AntigravityCliUsageProvider(runCommand = { "" }).discover(now))
         assertNull(AntigravityCliUsageProvider(runCommand = { "some chat answer" }).discover(now))
+    }
+
+    @Test
+    fun shouldPassTheUpdaterSwitchToTheHeadlessCommand() {
+        val echo = if (OsDetector.isWindows()) "echo %AGY_CLI_DISABLE_AUTO_UPDATE%" else "echo \$AGY_CLI_DISABLE_AUTO_UPDATE"
+
+        val output = HeadlessCommandSupport.runCommand(echo, timeoutSeconds = 20, environment = AntigravityCliUsageProvider.ENVIRONMENT)
+
+        assertEquals("true", output.trim())
     }
 
     @Test

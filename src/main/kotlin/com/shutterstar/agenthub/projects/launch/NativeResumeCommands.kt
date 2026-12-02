@@ -3,32 +3,22 @@ package com.shutterstar.agenthub.projects.launch
 import com.shutterstar.agenthub.LaunchFlags
 
 /**
- * The smallest useful slice of Milestone 5 (native session resume): the shell command that
- * reopens a discovered session in *its own* agent. No context translation, no cross-agent
- * handoff — the agent's own session store stays authoritative.
+ * The shell command that reopens a discovered session in its own agent: no context translation and no cross-agent
+ * handoff, the agent's own session store stays authoritative. The id AgentHub records is the one the CLI lists.
  *
- * Verified against the installed CLIs / official docs on 2026-09-18:
- * - Claude Code: `claude --resume <session-id>` (`claude --help`)
- * - Codex CLI:   `codex resume <SESSION_ID>` (`codex resume --help`)
- * - OpenCode:    `opencode --session <id>` (opencode.ai/docs/cli, `-s`/`--session`: "Session ID to continue")
+ * How each command was verified:
+ * - 2026-09-18, installed CLI `--help`: Claude Code, Codex CLI. OpenCode from its CLI docs (opencode.ai/docs/cli,
+ *   `-s`/`--session`), not from an installed CLI.
+ * - 2026-10-05, installed CLI `--help`: Cline, Copilot CLI, Cursor CLI, Grok Build, Kiro CLI, Qwen Code, Freebuff,
+ *   Junie CLI, MiMo Code (an OpenCode fork), Mistral Vibe, Antigravity.
+ * - 2026-11-17, installed CLI `--help` and the official docs: Hermes Agent, Pi.
  *
- * Verified against the installed CLIs' `--help` on 2026-10-05 (the id AgentHub records is the one the CLI lists):
- * - Cline:       `cline --id <session-id>` ("Resume an existing session by ID")
- * - Copilot CLI: `copilot --resume <id>`
- * - Cursor CLI:  `cursor-agent --resume <chatId>` (chat id = the `~/.cursor/chats/<hash>/<chatId>` folder name)
- * - Grok Build:  `grok --resume <id>` (accepts an ID or a title; AgentHub only ever passes the UUID)
- * - Kiro CLI:    `kiro-cli chat --resume-id <id>`
- * - Qwen Code:   `qwen --resume <id>`
- * - Freebuff:    `freebuff --continue <chatId>` (chat id = the `projects/<name>/chats/<chatId>` folder name)
- * - Junie CLI:   `junie --resume --session-id=<id>` (`--resume`: "Resume the last session (or the session specified by --session-id)")
- * - MiMo Code:   `mimo --session <id>` (OpenCode fork; `-s`/`--session`: "session id to continue")
- * - Mistral Vibe: `vibe --resume <SESSION_ID>`
- * - Antigravity: `agy --conversation <id>` (id = conversation UUID in `~/.gemini/antigravity-cli`: the
- *   `conversations/<id>.db` file name, `conversation_summaries.db` and `cache/last_conversations.json`)
- *
- * Verified against the installed CLIs' `--help` and the official docs on 2026-11-17:
- * - Hermes Agent: `hermes --resume <id>` (`-r`: "Resume a previous session by ID or title"; restores the recorded cwd)
- * - Pi:            `pi --session <id>` ("Open a session by file path or full/partial ID")
+ * Where the id comes from, when it is not obvious:
+ * - Antigravity: the `conversations/<id>.db` file name in `~/.gemini/antigravity-cli`
+ * - Cursor CLI: the `~/.cursor/chats/<hash>/<chatId>` folder name
+ * - Freebuff: the `projects/<name>/chats/<chatId>` folder name
+ * - Grok Build: the UUID (the CLI also accepts a title)
+ * - Hermes Agent: the CLI restores the recorded working directory
  *
  * Pure Kotlin (no IntelliJ imports) so the session list model can consult it and it can be unit
  * tested standalone.

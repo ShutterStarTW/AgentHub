@@ -2,6 +2,7 @@ package com.shutterstar.agenthub.environment.skills.ui
 
 import com.shutterstar.agenthub.environment.capabilities.AgentCapabilityRegistry
 import com.shutterstar.agenthub.environment.model.EnvironmentWarning
+import com.shutterstar.agenthub.environment.skills.discovery.SkillLintFinding
 import com.shutterstar.agenthub.environment.skills.model.AgentSkill
 import com.shutterstar.agenthub.environment.skills.model.SkillConsistency
 import com.shutterstar.agenthub.environment.skills.model.SkillRootOwner
@@ -54,6 +55,8 @@ internal data class SkillBrowserSnapshot(
      * context for mutations.
      */
     val rows: List<SkillOccurrenceRow> = SkillBrowserModel.rows(context, skills),
+    /** Format notes per source path; only sources with something to report appear. */
+    val sourceLint: Map<String, List<SkillLintFinding>> = emptyMap(),
 )
 
 /**
@@ -89,14 +92,12 @@ internal enum class SkillOwnershipFilter(val label: String) {
 }
 
 /**
- * First-slice "Shared Skills dashboard" (spec §91): per-skill-group counts, cheap to compute from
- * already-discovered data (no extra filesystem/ownership-store calls per skill). Deliberately
- * excludes a "broken" count and per-agent coverage — those need the same live target-state
- * observation [com.shutterstar.agenthub.environment.skills.sync.SkillSyncApplicationService.managedTargetIds]
- * currently only runs for one selected skill at a time, not batched over an entire scope; running
- * it for every shared skill just to render this line would turn a list refresh into a filesystem
- * walk per skill. Also skips a synthesized health percentage per the spec's own later note ("Ne
- * jelenjen meg önkényesen választott egészségszázalék").
+ * Per-skill-group counts for the Shared Skills dashboard, cheap to compute from already-discovered data (no extra
+ * filesystem or ownership-store calls per skill). There is no "broken" count and no per-agent coverage: those need the
+ * live target-state observation that
+ * [com.shutterstar.agenthub.environment.skills.sync.SkillSyncApplicationService.managedTargetIds] runs for one selected
+ * skill at a time, and running it for every shared skill would turn a list refresh into a filesystem walk per skill.
+ * There is no synthesized health percentage either.
  */
 internal data class SkillDashboardSummary(
     val sharedSkillCount: Int,

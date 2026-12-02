@@ -3,7 +3,7 @@ package com.shutterstar.agenthub.environment.discovery
 import java.nio.file.Path
 
 /**
- * Pi's (`pi`, `@earendil-works/pi-coding-agent`) native directories (README "Environment Variables", docs `sessions.md`):
+ * Pi's (`pi`, `@earendil-works/pi-coding-agent`) native directories:
  * - default agent directory `~/.pi/agent`; `PI_CODING_AGENT_DIR` replaces it;
  * - sessions live in `<agent directory>/sessions`; `PI_CODING_AGENT_SESSION_DIR` replaces that directory.
  *

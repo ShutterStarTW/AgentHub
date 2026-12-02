@@ -68,7 +68,7 @@ internal data class SkillSyncPreviewModel(
                     result.plan.steps.any { step -> step is SkillSyncStep.BackupExisting }
                 }?.resolve(result.plan.operationId)?.toString(),
                 targets = targets,
-                warnings = result.plan.warnings.map { it.message },
+                warnings = result.plan.warnings.map { it.message } + prepared.sourceNotes,
             )
         }
 

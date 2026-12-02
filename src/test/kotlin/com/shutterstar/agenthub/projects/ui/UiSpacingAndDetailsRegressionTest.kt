@@ -11,6 +11,7 @@ import com.shutterstar.agenthub.environment.ui.EnvironmentComparison
 import com.shutterstar.agenthub.environment.ui.EnvironmentPanel
 import com.shutterstar.agenthub.projects.model.DiscoveredProject
 import com.shutterstar.agenthub.projects.model.ProjectIdentity
+import com.shutterstar.agenthub.stubProject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -22,7 +23,6 @@ import java.awt.Container
 import java.awt.Dimension
 import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage
-import java.lang.reflect.Proxy
 import java.nio.file.Files
 import java.nio.file.Path
 import javax.imageio.ImageIO
@@ -211,7 +211,7 @@ class UiSpacingAndDetailsRegressionTest {
         panel.dispose()
     }
 
-    private fun environment(): EnvironmentPanel = EnvironmentPanel(project(), execute = {}).apply {
+    private fun environment(): EnvironmentPanel = EnvironmentPanel(stubProject(), execute = {}).apply {
         val discovered = DiscoveredProject(ProjectIdentity("test", null, null, null), "Test", null, null, null, null, emptyList(), null)
         setScope(DetailsScope.ForProject(discovered))
         javaClass.getDeclaredField("lastComparison").apply { isAccessible = true }.set(this, comparison())
@@ -257,9 +257,6 @@ class UiSpacingAndDetailsRegressionTest {
     private fun layout(root: Container) { root.doLayout(); root.components.filterIsInstance<Container>().forEach(::layout) }
     @Suppress("UNCHECKED_CAST")
     private fun <T> field(value: Any, name: String): T = value.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(value) as T
-    private fun project(): Project = Proxy.newProxyInstance(Project::class.java.classLoader, arrayOf(Project::class.java)) { _, method, _ ->
-        when (method.name) { "isDisposed" -> false; else -> when (method.returnType) { Boolean::class.javaPrimitiveType -> false; Int::class.javaPrimitiveType -> 0; else -> null } }
-    } as Project
     private fun onEdt(action: () -> Unit) = SwingUtilities.invokeAndWait(action)
     companion object { @JvmStatic @BeforeAll fun scaling() { JBUIScale.setSystemScaleFactor(1.0f) } }
 }

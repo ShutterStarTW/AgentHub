@@ -23,10 +23,13 @@ class OpenCodeInstructionProvider(
         ".config",
         "opencode",
     ).resolve(AGENTS_FILE)
+    private val customFile =
+        EnvHomeDirectorySupport.configuredDirectoryGuarded("OPENCODE_CONFIG_DIR", homeDirectory)?.resolve(AGENTS_FILE)
     private val globalClaudeFile = homeDirectory.resolve(".claude").resolve(CLAUDE_FILE)
     private val usesClaudeFallback by lazy { version()?.readsClaudeFallback() ?: true }
 
     override fun discoverGlobal(): List<InstructionSource> = listOfNotNull(
+        customFile?.let { InstructionFileSupport.source(it, InstructionScope.GLOBAL, agentId, InstructionType.AGENTS_MD) },
         InstructionFileSupport.source(
             path = if (isNonEmptyFile(globalFile) || !usesClaudeFallback) globalFile else globalClaudeFile,
             scope = InstructionScope.GLOBAL,

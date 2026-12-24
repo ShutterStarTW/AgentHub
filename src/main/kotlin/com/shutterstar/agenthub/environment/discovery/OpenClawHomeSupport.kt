@@ -17,7 +17,8 @@ internal object OpenClawHomeSupport {
         EnvHomeDirectorySupport.configuredDirectoryGuarded(STATE_DIR_VARIABLE, home, env(STATE_DIR_VARIABLE))?.let { return it }
         val profile = EnvHomeDirectorySupport.guardedValue(PROFILE_VARIABLE, home, env(PROFILE_VARIABLE))
             ?.takeIf { PROFILE_NAME.matches(it) && !it.equals("default", ignoreCase = true) }
-        return home.resolve(if (profile == null) ".openclaw" else ".openclaw-$profile")
+        val base = EnvHomeDirectorySupport.configuredDirectoryGuarded(HOME_VARIABLE, home, env(HOME_VARIABLE)) ?: home
+        return base.resolve(if (profile == null) ".openclaw" else ".openclaw-$profile")
     }
 
     fun configPath(home: Path, stateDirectory: Path, env: (String) -> String? = System::getenv): Path =
@@ -27,6 +28,7 @@ internal object OpenClawHomeSupport {
     fun workspaceOverride(home: Path, env: (String) -> String? = System::getenv): String? =
         EnvHomeDirectorySupport.configuredDirectoryGuarded(WORKSPACE_VARIABLE, home, env(WORKSPACE_VARIABLE))?.toString()
 
+    private const val HOME_VARIABLE = "OPENCLAW_HOME"
     private const val STATE_DIR_VARIABLE = "OPENCLAW_STATE_DIR"
     private const val PROFILE_VARIABLE = "OPENCLAW_PROFILE"
     private const val CONFIG_PATH_VARIABLE = "OPENCLAW_CONFIG_PATH"

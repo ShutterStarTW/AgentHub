@@ -1,5 +1,6 @@
 package com.shutterstar.agenthub.projects.discovery
 
+import com.shutterstar.agenthub.environment.discovery.AgentSettingsReader
 import com.shutterstar.agenthub.ScanBudget
 import com.shutterstar.agenthub.environment.discovery.EnvHomeDirectorySupport
 import com.shutterstar.agenthub.projects.model.RawAgentProject
@@ -22,7 +23,18 @@ class VibeProjectProvider(
 ) : AgentProjectProvider {
     override val agentId: String = AGENT_ID
 
-    private val sessionsDirectory = vibeHome.resolve(LOGS_DIRECTORY).resolve(SESSION_DIRECTORY)
+    private val sessionsDirectory = configuredSessionDirectory() ?: vibeHome.resolve(LOGS_DIRECTORY).resolve(SESSION_DIRECTORY)
+
+    /** `save_dir` of the `[session_logging]` table of the user `config.toml`. */
+    private fun configuredSessionDirectory(): Path? {
+        val file = vibeHome.resolve("config.toml").takeIf { Files.isRegularFile(it) } ?: return null
+        val config = LocalSessionSupport.readBoundedText(file, 1024 * 1024) ?: return null
+        val table = config.lineSequence().map(String::trim)
+            .dropWhile { it != "[session_logging]" }.drop(1)
+            .takeWhile { !it.startsWith("[") }
+        val value = table.firstNotNullOfOrNull { SAVE_DIR.matchEntire(it)?.groupValues?.get(2) } ?: return null
+        return AgentSettingsReader.directory(value, AgentRuntime.userHome())
+    }
 
     override fun isAvailable(): Boolean = Files.isDirectory(sessionsDirectory, LinkOption.NOFOLLOW_LINKS)
 
@@ -75,6 +87,7 @@ class VibeProjectProvider(
     }
 
     companion object {
+        private val SAVE_DIR = Regex("""save_dir\s*=\s*(["'])(.+?)\1\s*(#.*)?""")
         private const val AGENT_ID = "vibe"
         private const val LOGS_DIRECTORY = "logs"
         private const val SESSION_DIRECTORY = "session"

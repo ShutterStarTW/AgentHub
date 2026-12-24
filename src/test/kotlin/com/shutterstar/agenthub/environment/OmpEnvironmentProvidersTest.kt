@@ -39,7 +39,7 @@ class OmpEnvironmentProvidersTest {
     }
 
     @Test
-    fun `should discover project skills in omp claude and codex roots with the project name`() {
+    fun `should discover project skills in omp claude codex and opencode roots with the project name`() {
         val root = Files.createDirectories(home.resolve("project"))
         writeSkill(root.resolve(".omp/skills/own"), "own")
         writeSkill(root.resolve("packages/app/.omp/skills/nested"), "nested")
@@ -49,7 +49,7 @@ class OmpEnvironmentProvidersTest {
 
         val records = OmpSkillProvider(home).discoverProject(project(root))
 
-        assertEquals(setOf("own", "nested", "claude", "codex"), records.map { it.name }.toSet())
+        assertEquals(setOf("own", "nested", "claude", "codex", "other"), records.map { it.name }.toSet())
         assertTrue(records.all { it.scope == SkillScope.PROJECT && it.projectName == "project" })
     }
 

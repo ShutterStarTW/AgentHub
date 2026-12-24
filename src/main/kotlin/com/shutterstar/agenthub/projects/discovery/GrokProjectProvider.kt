@@ -11,10 +11,11 @@ import java.util.logging.Logger
 import kotlin.io.path.name
 
 /**
- * Discovers Grok Build sessions from `summary.json` metadata, plus the user's prompts from
- * `chat_history.jsonl`.
+ * Discovers Grok Build sessions in both layouts under `~/.grok`:
  *
- * Layout: `~/.grok/sessions/<percent-encoded-cwd>/<session-id>/{summary.json,chat_history.jsonl}`
+ * - 1.x: `sessions/<percent-encoded-cwd>/<session-id>/{summary.json,chat_history.jsonl,updates.jsonl}`
+ * - 2.x: `agent-host/sessions/<session-id>/{meta.json,usage.json,grok-session-tally}`, with the typed prompts in
+ *   `sessions/<percent-encoded-cwd>/prompt_history.jsonl`. The transcript itself is in SQLite and is not read.
  */
 class GrokProjectProvider(
     private val grokDirectory: Path = defaultGrokDirectory(),
@@ -24,14 +25,20 @@ class GrokProjectProvider(
 
     private val sessionsDirectory = grokDirectory.resolve(SESSIONS_DIRECTORY)
 
-    override fun isAvailable(): Boolean = Files.isDirectory(sessionsDirectory, LinkOption.NOFOLLOW_LINKS)
+    private val hostSessionsDirectory = grokDirectory.resolve(HOST_SESSIONS_DIRECTORY)
+
+    override fun isAvailable(): Boolean =
+        listOf(sessionsDirectory, hostSessionsDirectory).any { Files.isDirectory(it, LinkOption.NOFOLLOW_LINKS) }
 
     override fun discover(): List<RawAgentProject> {
         if (!isAvailable()) return emptyList()
         var skippedSessions = 0
         val budget = ScanBudget(maxScanEntries)
+        val workspaceDirectories = runCatching {
+            LocalSessionSupport.listDirectories(sessionsDirectory, MAX_WORKSPACE_ENTRIES)
+        }.getOrDefault(emptyList())
         val sessions = runCatching {
-            LocalSessionSupport.listDirectories(sessionsDirectory, MAX_WORKSPACE_ENTRIES).flatMap { workspaceDirectory ->
+            workspaceDirectories.flatMap { workspaceDirectory ->
                 LocalSessionSupport.listDirectories(workspaceDirectory, budget).mapNotNull { sessionDirectory ->
                     runCatching { parseSession(sessionDirectory, workspaceDirectory) }
                         .getOrNull()
@@ -39,19 +46,81 @@ class GrokProjectProvider(
                 }
             }
         }.getOrDefault(emptyList())
+        val hostSessions = runCatching {
+            val prompts = promptsBySession(workspaceDirectories)
+            LocalSessionSupport.listDirectories(hostSessionsDirectory, budget).mapNotNull { sessionDirectory ->
+                runCatching { parseHostSession(sessionDirectory, prompts) }
+                    .getOrNull()
+                    .also { if (it == null) skippedSessions++ }
+            }
+        }.getOrDefault(emptyList())
         if (skippedSessions > 0) {
             LOG.fine("[ProjectDiscovery] Grok: skipped $skippedSessions malformed or unreadable sessions")
         }
-        return LocalSessionSupport.deduplicate(sessions)
+        return LocalSessionSupport.deduplicate(sessions + hostSessions)
     }
 
-    private fun parseSession(sessionDirectory: Path, workspaceDirectory: Path): RawAgentProject? {
-        val summaryFile = sessionDirectory.resolve(SUMMARY_FILE)
-        val json = if (Files.isRegularFile(summaryFile, LinkOption.NOFOLLOW_LINKS)) {
-            LocalSessionSupport.readBoundedText(summaryFile, MAX_JSON_CHARACTERS)
+    private fun parseHostSession(sessionDirectory: Path, prompts: Map<String, UserMessageTally>): RawAgentProject? {
+        val metaFile = sessionDirectory.resolve(META_FILE)
+        val meta = readJson(metaFile) ?: return null
+        val projectPath = MetadataJsonParser.rawTopLevelField(meta, WORKSPACE_PATHS_FIELD)
+            ?.let(MetadataJsonParser::arrayStringElements)
+            ?.firstOrNull { it.isNotBlank() }
+            ?: return null
+        val sessionId = MetadataJsonParser.topLevelStringFields(meta, setOf(SESSION_ID_FIELD))[SESSION_ID_FIELD]
+            ?.takeIf { it.isNotBlank() }
+            ?: sessionDirectory.name
+        val times = MetadataJsonParser.topLevelLongFields(meta, setOf(CREATED_AT_MS_FIELD, UPDATED_AT_MS_FIELD))
+        val startedAt = LocalSessionSupport.epochTimestamp(times[CREATED_AT_MS_FIELD])
+        val updatedAt = LocalSessionSupport.latest(startedAt, LocalSessionSupport.epochTimestamp(times[UPDATED_AT_MS_FIELD]))
+            ?: LocalSessionSupport.modifiedAt(metaFile)
+        val archived = MetadataJsonParser.topLevelBooleanFields(meta, setOf(ARCHIVED_FIELD))[ARCHIVED_FIELD] == true
+        val archivedAt = if (archived) updatedAt?.let { mapOf(ARCHIVED_AT_KEY to it.toString()) } else null
+
+        val statistics = SessionStatisticsAccumulator(agentId)
+        val usage = readJson(sessionDirectory.resolve(USAGE_FILE))
+        usage?.let { MetadataJsonParser.rawTopLevelField(it, "session") }?.let(statistics::grokSessionUsage)
+        readJson(sessionDirectory.resolve(TALLY_FILE))?.let {
+            statistics.metric("toolCalls", MetadataJsonParser.topLevelLongFields(it, setOf("toolCalls"))["toolCalls"])
+        }
+        if (usage != null) statistics.recordedBounds(startedAt, updatedAt)
+
+        return RawAgentProject(
+            agentId = agentId,
+            rawProjectPath = projectPath,
+            sessionId = sessionId,
+            startedAt = startedAt,
+            updatedAt = updatedAt,
+            sourcePath = metaFile.toAbsolutePath().normalize().toString(),
+            metadata = prompts[sessionId]?.metadata().orEmpty() + archivedAt.orEmpty(),
+            statistics = if (usage != null) statistics.snapshot() else emptyMap(),
+        )
+    }
+
+    /** Grok 2.x keeps one prompt log per working directory, shared by all of its sessions. */
+    private fun promptsBySession(workspaceDirectories: List<Path>): Map<String, UserMessageTally> {
+        val prompts = mutableMapOf<String, UserMessageTally>()
+        workspaceDirectories.forEach { workspaceDirectory ->
+            UserMessageTally.scanJsonl(workspaceDirectory.resolve(PROMPT_HISTORY_FILE), PROMPT_MARKERS) { line ->
+                if (MetadataJsonParser.topLevelBooleanFields(line, setOf(IS_BASH_FIELD))[IS_BASH_FIELD] == true) return@scanJsonl
+                val fields = MetadataJsonParser.topLevelStringFields(line, PROMPT_FIELDS)
+                val sessionId = fields[PROMPT_SESSION_ID_FIELD] ?: return@scanJsonl
+                prompts.getOrPut(sessionId) { UserMessageTally() }.add(fields[PROMPT_FIELD])
+            }
+        }
+        return prompts
+    }
+
+    private fun readJson(file: Path): String? =
+        if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            LocalSessionSupport.readBoundedText(file, MAX_JSON_CHARACTERS)
         } else {
             null
         }
+
+    private fun parseSession(sessionDirectory: Path, workspaceDirectory: Path): RawAgentProject? {
+        val summaryFile = sessionDirectory.resolve(SUMMARY_FILE)
+        val json = readJson(summaryFile)
         val fields = json?.let { MetadataJsonParser.topLevelStringFields(it, STRING_FIELDS) }.orEmpty()
         val info = json?.let { MetadataJsonParser.objectStringFields(it, INFO_FIELD, INFO_FIELDS) }.orEmpty()
 
@@ -105,6 +174,22 @@ class GrokProjectProvider(
         private const val AGENT_ID = "grok"
         private const val GROK_DIRECTORY = ".grok"
         private const val SESSIONS_DIRECTORY = "sessions"
+        private const val HOST_SESSIONS_DIRECTORY = "agent-host/sessions"
+        private const val META_FILE = "meta.json"
+        private const val USAGE_FILE = "usage.json"
+        private const val TALLY_FILE = "grok-session-tally"
+        private const val PROMPT_HISTORY_FILE = "prompt_history.jsonl"
+        private const val SESSION_ID_FIELD = "sessionId"
+        private const val WORKSPACE_PATHS_FIELD = "workspacePaths"
+        private const val CREATED_AT_MS_FIELD = "createdAtMs"
+        private const val UPDATED_AT_MS_FIELD = "updatedAtMs"
+        private const val ARCHIVED_FIELD = "isArchived"
+        private const val ARCHIVED_AT_KEY = "archivedAt"
+        private const val PROMPT_FIELD = "prompt"
+        private const val PROMPT_SESSION_ID_FIELD = "session_id"
+        private const val IS_BASH_FIELD = "is_bash"
+        private val PROMPT_FIELDS = setOf(PROMPT_FIELD, PROMPT_SESSION_ID_FIELD)
+        private val PROMPT_MARKERS = listOf("\"prompt\"")
         private const val SUMMARY_FILE = "summary.json"
         private const val CHAT_HISTORY_FILE = "chat_history.jsonl"
         private const val TYPE_FIELD = "type"

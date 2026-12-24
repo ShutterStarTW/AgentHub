@@ -52,6 +52,7 @@ when `COPILOT_HOME` is set (changelog 1.0.66), which AgentHub does not model. Th
   `<project>/{.agents,.agent,_agents,_agent,.gemini}/` and recognized project plugin folders.
 - **Sessions:** `$ANTIGRAVITY_DATA_DIR`, `$ANTIGRAVITY_HOME` or `$GEMINI_HOME` (first one set; default
   `~/.gemini/antigravity-cli/`), plus the sibling `antigravity/` directory when it exists.
+- **Versioned skills:** of `<package>/<version>/SKILL.md` folders only the highest SemVer version is listed.
 
 ## Claude Code
 
@@ -75,6 +76,8 @@ when `COPILOT_HOME` is set (changelog 1.0.66), which AgentHub does not model. Th
   set); project `<project>/.mcp.json` and matching project entries in that same file.
 - **Sessions:** `$CLAUDE_CONFIG_DIR/projects/` (default `~/.claude/projects/`). A session whose transcript is gone is
   listed from `$CLAUDE_CONFIG_DIR/history.jsonl` (prompts and times only; no Resume).
+- **Plugins:** the `skills/`, `.mcp.json` and manifest `mcpServers` of the installs in `plugins/installed_plugins.json`;
+  a plugin switched off in `enabledPlugins` is marked. Synced and managed plugins are not listed.
 
 ## Cline
 
@@ -82,13 +85,15 @@ when `COPILOT_HOME` is set (changelog 1.0.66), which AgentHub does not model. Th
   `<project>/.clinerules/skills/`, and `<project>/.claude/skills/` (read by the VS Code extension; the newer
   Cline SDK no longer reads `.claude/skills/`).
 - **Instructions:** global `~/.agents/AGENTS.md` and Markdown and text rules under `~/.cline/rules/`,
-  `~/Documents/Cline/Rules/`, and `~/Cline/Rules/`; project nested `AGENTS.md`,
+  `~/Documents/Cline/Rules/` (also under `OneDrive*`), and `~/Cline/Rules/`; project nested `AGENTS.md`,
   `.cursorrules`, `.windsurfrules`, `.clinerules/**/*.{md,txt}`, and
   `.cline/rules/**/*.{md,txt}`.
 - **MCP:** global `$CLINE_DATA_DIR/settings/cline_mcp_settings.json` (default
   `~/.cline/data/settings/cline_mcp_settings.json`); project `<project>/.cline/mcp.json`.
 - **Sessions:** `$CLINE_DATA_DIR` (default `~/.cline/data/`): the SQLite database `db/sessions.db` (or `sessions/sessions.db`,
   opened read-only) and the JSON session files under `sessions/` with their `*.messages.json`.
+- **Relocation:** `CLINE_DIR` replaces `~/.cline`; `CLINE_DATA_DIR` replaces its `data/` folder.
+- **More overrides:** `CLINE_MCP_SETTINGS_PATH`, `CLINE_SESSION_DATA_DIR`, `CLINE_DB_DATA_DIR`.
 
 ## Codex CLI
 
@@ -102,12 +107,13 @@ when `COPILOT_HOME` is set (changelog 1.0.66), which AgentHub does not model. Th
   names come from `$CODEX_HOME/session_index.jsonl`. A thread whose rollout file is gone is listed from
   `$CODEX_HOME/state_<n>.sqlite` and `thread_history_<n>.sqlite`. A policy-allowed projectless session (no working
   directory) is listed with no project rather than dropped.
+- **Fallback names:** `project_doc_fallback_filenames` in `config.toml` adds project instruction file names.
 
 ## GitHub Copilot CLI
 
 - **Skills:** global `$COPILOT_HOME/skills/` (default `~/.copilot/skills/`) and skill
   folders declared by installed plugin manifests; project `<project>/.github/skills/` and
-  `<project>/.claude/skills/`.
+  `<project>/.claude/skills/` and `<project>/.copilot/skills/`.
 - **Instructions:** global `$COPILOT_HOME/copilot-instructions.md` and
   `$COPILOT_HOME/instructions/**/*.instructions.md`; project nested `AGENTS.md`,
   `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`,
@@ -116,7 +122,7 @@ when `COPILOT_HOME` is set (changelog 1.0.66), which AgentHub does not model. Th
   on files used by the session. They are not loaded from `~/.claude/rules` by this provider.
   See the [CLI instruction reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#custom-instructions-locations).
 - **MCP:** global `$COPILOT_HOME/mcp-config.json` and MCP files or inline servers
-  declared by installed plugin manifests; project `<project>/.mcp.json` and
+  declared by installed plugin manifests; project `<project>/.copilot/mcp-config.json`, `<project>/.mcp.json` and
   `<project>/.github/mcp.json`, used only when `.mcp.json` is absent. An empty or malformed
   `.mcp.json` does not enable the lower-priority file. See
   [Copilot 1.0.108](https://github.com/github/copilot-cli/releases/tag/v1.0.108).
@@ -126,6 +132,7 @@ when `COPILOT_HOME` is set (changelog 1.0.66), which AgentHub does not model. Th
   session-specific enablement or plugins loaded directly from an external live directory.
 - **Sessions:** `$COPILOT_HOME/sessions/`, `session-state/` and `history-session-state/` (default `~/.copilot/`;
   `workspace.yaml` and `events.jsonl` per session).
+- **Extra folders:** `COPILOT_SKILLS_DIRS` and `COPILOT_CUSTOM_INSTRUCTIONS_DIRS` (comma-separated).
 
 ## Cursor CLI
 
@@ -152,7 +159,7 @@ The config directory is `~/.config/manicode`, or `FREEBUFF_CONFIG_DIR` (an absol
   (`2026-10-05T18-07-03.513Z`). `chat-messages.json` is an array; a typed prompt has `"variant":"user"`. The folder name is
   only the *base name* of the project root, so the project path is read from `run-state.json`
   (`sessionState.fileContext.projectRoot`, the first key of the file, which can be over a megabyte); a chat whose run state
-  does not name it is not listed. The first prompt comes from the `chat-meta.json` sidecar (cut to 100 characters). Chats
+  does not name it is not listed. The title comes from `chat-title.txt`; the first prompt from the `chat-meta.json` sidecar (cut to 100 characters). Chats
   without `chat-messages.json` or without a typed prompt are skipped. Resume: `freebuff --continue <chatId>` in the project.
 - **Skills:** Freebuff has no skill folder of its own. It reads `<project>/.claude/skills`, `<project>/.agents/skills`,
   `~/.claude/skills` and `~/.agents/skills`; the `.agents` roots are the shared provider's, `.claude/skills` is listed as a
@@ -177,7 +184,10 @@ The config directory is `~/.config/manicode`, or `FREEBUFF_CONFIG_DIR` (an absol
   `~/.cursor/mcp.json`; project `<project>/.grok/config.toml`,
   `<project>/.mcp.json`, `<project>/.cursor/mcp.json`, and matching Claude project entries.
 - **Sessions:** `$GROK_HOME/sessions/<percent-encoded cwd>/<session id>/` (default `~/.grok/`) with `summary.json`,
-  `chat_history.jsonl` and `updates.jsonl`.
+  `chat_history.jsonl` and `updates.jsonl`. Grok 2.x: `$GROK_HOME/agent-host/sessions/<session id>/` with
+  `meta.json`, `usage.json` and `grok-session-tally`, prompts in
+  `$GROK_HOME/sessions/<percent-encoded cwd>/prompt_history.jsonl`; checked with 2.0.25 on 2026-12-24.
+- **Configured folders:** `[skills] paths` adds skill folders and `ignore` hides paths (user and project `config.toml`).
 
 ## Hermes Agent (`hermes`)
 
@@ -187,6 +197,7 @@ v0.23.2) and the `features/skills`, `features/mcp`, `features/context-files`, `u
 Checked 2026-11-17.
 
 The home directory is `HERMES_HOME`, else `%LOCALAPPDATA%\hermes` on Windows and `~/.hermes` on macOS/Linux and in WSL mode.
+Without `HERMES_HOME`, the profile named in `<home>/active_profile` supplies the config, skills, MCP and instructions.
 A named profile keeps its own database in `<home>/profiles/<name>/state.db`.
 
 - **Sessions:** the `sessions` table of `<home>/state.db` (read-only, through the `sqlite3` command line; WAL files are
@@ -250,11 +261,13 @@ instruction files, session database, `--session`). Checked 2026-10-05.
   provider's. The sync target writes the documented `~/.kilo/skills` and `<project>/.kilo/skills`.
 - **Instructions:** global `$KILO_CONFIG_DIR/AGENTS.md` or `~/.config/kilo/AGENTS.md`, falling back to
   `~/.claude/CLAUDE.md`; project nested `AGENTS.md`, and `CLAUDE.md` as a fallback when no `AGENTS.md` is in the
-  same directory (a shadowed `CLAUDE.md` is listed with an info line). The deprecated `CONTEXT.md` is not read.
+  same directory (a shadowed `CLAUDE.md` is listed with an info line). The deprecated `CONTEXT.md` is not read. Rule
+  folders `.kilo/rules`, `.kilocode/rules` and their `rules-<mode>` variants (global and project) and `.kilocoderules` are listed.
 - **MCP:** the `mcp` key of `kilo.json(c)` and `opencode.json(c)` (Kilo loads both, source `ALL_CONFIG_FILES`) in `~/.config/kilo` (also `config.json`), `~/.kilo`,
   `~/.kilocode`, `$KILO_CONFIG_DIR`, the single file `$KILO_CONFIG`, and in the project root, `.kilo/` and `.kilocode/`.
 - **Config:** `kilo.json(c)`, `opencode.json(c)`, `config.json`, `tui.json(c)` in `~/.config/kilo`; project `kilo.json(c)` and
   `opencode.json(c)`, the same two in `.kilo/` and `.kilocode/`, and `.kilo/tui.json(c)`.
+- **Database override:** `KILO_DB`.
 
 ## Kimi Code (`kimi`)
 
@@ -266,7 +279,7 @@ kept its data in `~/.kimi` and is **not** read.
 The data root is `~/.kimi-code`, or `KIMI_CODE_HOME` (the generic `~/.agents` resources stay in the real home).
 
 - **Sessions:** `<data root>/sessions/<workDirKey>/<sessionId>/state.json` (`cwd`, `title`, `createdAt`, `updatedAt`, `archived`;
-  archived sessions are skipped). User turns are the `turn_begin` records (`userInput`) of `agents/main/wire.jsonl`; sub-agent
+  archived sessions are skipped). User turns are the `turn.prompt` and `turn.steer` records with a `user` origin (older files: `turn_begin`) of `agents/main/wire.jsonl`; sub-agent
   wire files are not counted. Resume: `kimi --session <id>`.
 - **Skills:** `$KIMI_CODE_HOME/skills` and `<project>/.kimi-code/skills`; the generic `~/.agents/skills` and `.agents/skills`
   are the shared provider's. Flat `<name>.md` skills, `extra_skill_dirs` and built-in skills are not modelled.
@@ -278,7 +291,7 @@ The data root is `~/.kimi-code`, or `KIMI_CODE_HOME` (the generic `~/.agents` re
   [skill roots](https://github.com/MoonshotAI/kimi-code/blob/main/packages/agent-core-v2/src/features/skill/catalog/skillRoots.ts),
   [session metadata](https://github.com/MoonshotAI/kimi-code/blob/main/packages/agent-core-v2/src/session/sessionMetadata/sessionMetadataService.ts).
 - **Instructions:** global `$KIMI_CODE_HOME/AGENTS.md`, `$KIMI_CODE_HOME/SYSTEM.md` (replaces the main agent's system prompt) and
-  the generic `~/.agents/AGENTS.md`; project `AGENTS.md` files and `.kimi-code/AGENTS.md`.
+  the generic `~/.agents/AGENTS.md`; project `AGENTS.md` / `agents.md` files and `.kimi-code/AGENTS.md`.
 - **MCP:** the `mcpServers` map of `$KIMI_CODE_HOME/mcp.json` and `<project>/.kimi-code/mcp.json`. Plugin-provided servers are not
   modelled.
 - **Config:** `config.toml` and `tui.toml` in the data root — inventory only.
@@ -330,9 +343,11 @@ With `MIMOCODE_HOME` set the directories are `<MIMOCODE_HOME>/{data,config}`; ot
   `~/.claude/CLAUDE.md`; project — `AGENTS.md`, with `CLAUDE.md` only when no `AGENTS.md` exists or it has fewer than 500
   characters (a `CLAUDE.md` MiMo therefore ignores is listed with an info line). The deprecated `CONTEXT.md` is not modelled.
 - **MCP:** the `mcp` map of `mimocode.json(c)` in the config directory, `$MIMOCODE_CONFIG_DIR`, `$MIMOCODE_CONFIG`, the project
-  root and `<project>/.mimocode/` (same shape as OpenCode).
+  root and `<project>/.mimocode/` (same shape as OpenCode),
+  plus Claude Code's `~/.claude.json` and `<project>/.claude.json` unless `MIMOCODE_DISABLE_CLAUDE_CODE_MCP` is set.
 - **Config:** `mimocode.json(c)` and `tui.json(c)` in the config directory, `mimocode.json(c)` in the project root and
   `.mimocode/` — highlights as for OpenCode (model, small model, plugin count, permission mode).
+- **Database override:** `MIMOCODE_DB`.
 
 ## Mistral Vibe (`vibe`)
 
@@ -344,7 +359,7 @@ The vibe home is `~/.vibe`, or `VIBE_HOME`; `~/.agents` stays in the real home.
 - **Sessions:** `<vibe home>/logs/session/session_<yyyymmdd>_<hhmmss>_<short id>/` with `meta.json` (`session_id`,
   `start_time`/`end_time`, `title`, `parent_session_id`, `archived_at`, `environment.working_directory`) and
   `messages.jsonl`. A typed prompt is `{"role": "user", "injected": false}`; harness-injected context has `"injected": true`.
-  Sub-agent sessions (with a parent) and archived sessions are skipped; `active/` holds lock files only. Resume:
+  `[session_logging] save_dir` in `config.toml` moves the session folder. Sub-agent sessions (with a parent) and archived sessions are skipped; `active/` holds lock files only. Resume:
   `vibe --resume <sessionId>`.
 - **Skills:** `<vibe home>/skills` and `<project>/.vibe/skills` (project root only, no nested scan); `~/.agents/skills` and
   `<project>/.agents/skills` are the shared provider's. `skill_paths`, plugin skills and `builtin-skills` are not modelled.
@@ -360,7 +375,7 @@ The vibe home is `~/.vibe`, or `VIBE_HOME`; `~/.agents` stays in the real home.
 - **Instructions:** global `<vibe home>/AGENTS.md`; project `AGENTS.md` files (Vibe reads them from the project root up to
   its trust root and injects sub-directory ones when it reads a file there). Custom prompts in `.vibe/prompts/` are not modelled.
 - **MCP:** the `[[mcp_servers]]` tables (`name`, `transport`, `command` as a string or list, `args`, `env`, `url`, `auth`) of
-  `<vibe home>/config.toml` and `<project>/.vibe/config.toml` (applied only for trusted folders). Only environment-variable
+  `<vibe home>/config.toml`, its `config.d/` fragments and `<project>/.vibe/config.toml` (applied only for trusted folders). Only environment-variable
   names are kept. Connector and plugin servers are not modelled.
 - **Config:** `config.toml` (user and project) — inventory only; the `.env` file and `trusted_folders.toml` are not read.
 
@@ -379,12 +394,12 @@ whole agent directory for the default profile, and a named profile (`OMP_PROFILE
   user prompt is a `type:"message"` entry with `role:"user"` and `attribution:"user"` (or none, in old files). Resume:
   `omp --resume <id>`.
 - **Skills:** `skills/<name>/SKILL.md` and `managed-skills/` in the agent directory; per project `.omp/skills` and the foreign
-  project roots `.claude/skills` and `.codex/skills`, which OMP loads by default. The shared `.agents/skills` is the shared
+  project roots `.claude/skills`, `.codex/skills` and `.opencode/skills`, which OMP loads by default. The shared `.agents/skills` is the shared
   provider's. Foreign user-level roots are opt-in in OMP; skillshare/plugin packages and custom directories are not modelled.
 - **Instructions:** global `AGENTS.md` and the sticky `RULES.md` of the agent directory, plus `~/.agent/AGENTS.md` and
   `~/.agents/AGENTS.md`; project `.omp/AGENTS.md`, `.omp/RULES.md`, `.agent/AGENTS.md`, `.agents/AGENTS.md` and standalone
-  `AGENTS.md` files (not those inside other dot-directories). The cross-tool context files
-  (`.claude/CLAUDE.md`, `.gemini/GEMINI.md`, …) and the "nearest non-empty `.omp`" rule are not modelled.
+  `AGENTS.md` files (not those inside other dot-directories). Standalone `CLAUDE.md` and the root
+  `.claude/CLAUDE.md` are listed; the other cross-tool context files (`.gemini/GEMINI.md`, …) and the "nearest non-empty `.omp`" rule are not modelled.
 - **MCP:** the `mcpServers` map of `mcp.json` / `.mcp.json` in the agent directory, in the project's `.omp/`, and the portable
   root `mcp.json` / `.mcp.json`. Servers OMP imports from other tools belong to those tools' providers.
 - **Config:** `config.yml` / `config.yaml` in the agent directory and the project's `.omp/config.yml` — inventory only (YAML).
@@ -396,6 +411,7 @@ Sources: the [OpenClaw docs](https://docs.openclaw.ai) — `reference/database-s
 `openclaw --help` (2026.11.5). Checked 2026-11-17.
 
 The state directory is `OPENCLAW_STATE_DIR`, else `~/.openclaw-<profile>` for `OPENCLAW_PROFILE`, else `~/.openclaw`.
+`OPENCLAW_HOME` replaces the user home these defaults start from.
 The configuration is `<state>/openclaw.json` (`OPENCLAW_CONFIG_PATH`). The `--profile` flag cannot be observed.
 
 - **Sessions:** not listed. An OpenClaw session has no working directory, so it would only be shown under the agent
@@ -403,7 +419,7 @@ The configuration is `<state>/openclaw.json` (`OPENCLAW_CONFIG_PATH`). The `--pr
   `<state>/workspace`), which is not a project the user worked in. There is no Resume either.
 - **Skills:** global `<state>/skills` (managed) and `<state>/agents/<id>/agent/workshop-skills`; project (the agent
   workspace) `<workspace>/skills`. `~/.agents/skills` and `<workspace>/.agents/skills` are the shared provider's. Bundled and
-  plugin skills and `skills.load.extraDirs` are not modelled. Skills are not offered as symlinks (OpenClaw follows links
+  plugin skills are not modelled; `skills.load.extraDirs` folders are listed. Skills are not offered as symlinks (OpenClaw follows links
   only from `skills.load.allowSymlinkTargets`).
 - **MCP:** the `mcp.servers` map of `openclaw.json` (JSON5: comments and trailing commas are accepted; `command` or `url`,
   `transport`, a bare `url` means SSE, `enabled: false` servers are skipped). Only environment-variable names are kept.
@@ -445,6 +461,8 @@ The configuration is `<state>/openclaw.json` (`OPENCLAW_CONFIG_PATH`). The `--pr
 - **Sessions:** the SQLite database `opencode.db` (and channel databases `opencode-<channel>.db`) in `$XDG_DATA_HOME/opencode`
   (default `~/.local/share/opencode/`, also on Windows), opened read-only; the older JSON layout (`storage/session` and
   `project/`) is still read.
+- **Configured skills:** the `skills` folders of `opencode.json(c)`; `$OPENCODE_CONFIG_DIR/AGENTS.md` is listed too.
+- **Database override:** `OPENCODE_DB`.
 
 ## Pi (`pi`)
 
@@ -453,7 +471,7 @@ Variables", `skills.md`, `mcp.md`, `settings.md`, `configuration.md` — and `pi
 MCP exists from Pi 1.5; older versions have none.
 
 The agent directory is `~/.pi/agent`; `PI_CODING_AGENT_DIR` replaces it and `PI_CODING_AGENT_SESSION_DIR` replaces the
-sessions directory. A `--session-dir` chosen on the command line cannot be observed.
+sessions directory. The `sessionDir` key of `settings.json` moves them too. A `--session-dir` chosen on the command line cannot be observed.
 
 - **Sessions:** `<sessions>/--<encoded-cwd>--/<timestamp>_<sessionId>.jsonl`, the same layout as Oh My Pi (both share one
   reader). The working directory comes from the `type:"session"` header (`id`, `timestamp`, `cwd`); only the top-level
@@ -474,14 +492,26 @@ sessions directory. A `--session-dir` chosen on the command line cannot be obser
 ## Qwen Code
 
 - **Skills:** global `$QWEN_HOME/skills/` (default `~/.qwen/skills/`); project
-  `<project>/.qwen/skills/`.
+  `<project>/.qwen/skills/`, and the folders in the user setting `skills.directories`.
 - **Instructions:** global `$QWEN_HOME/QWEN.md` and `$QWEN_HOME/rules/**/*.md`; project nested
   `AGENTS.md`, `QWEN.md` (one below the root carries an info line: Qwen applies it only when
   started in that directory), `<project>/.qwen/QWEN.local.md`, and `<project>/.qwen/rules/**/*.md`
-  (path-based rules).
-- **MCP:** global `$QWEN_HOME/settings.json`; project `<project>/.qwen/settings.json`.
-- **Sessions:** the runtime directory's `projects/`: `$QWEN_RUNTIME_DIR`, else `$QWEN_HOME`,
-  else `~/.qwen`.
+  (path-based rules). The `context.fileName` setting replaces the instruction file names.
+- **MCP:** global `$QWEN_HOME/settings.json`; project `<project>/.qwen/settings.json` and `<project>/.mcp.json`.
+- **Sessions:** the runtime directory's `projects/`: `$QWEN_RUNTIME_DIR`, else
+  the `advanced.runtimeOutputDir` setting, else `$QWEN_HOME`,
+  else `~/.qwen`. `chats/archive/` is not listed.
+- **Extensions:** the `skills/` and `mcpServers` of `$QWEN_HOME/extensions/<name>/`.
+
+## Disabled skills and MCP servers
+
+A skill switched off in an agent's own settings stays listed and is marked with that agent: Claude Code `skillOverrides`
+(`"off"`), Codex and Kimi `[[skills.config]]`, Copilot `disabledSkills`, Grok `[skills] disabled`, Hermes
+`skills.disabled`, Qwen `skills.disabled` / `defaultDisabled`, Mistral Vibe `disabled_skills` / `enabled_skills`.
+Also Cline's `disabled: true` frontmatter, Oh My Pi's `skills.ignoredSkills`, `disabledExtensions` and
+`disabledServers`. Other agents' settings are not read for this. MCP servers with `disabled: true` or `enabled: false` in a JSON config are
+marked the same way (Hermes and OpenClaw leave them out), as are the names in Claude Code's `disabledMcpServers` /
+`disabledMcpjsonServers` and Copilot's `disabledMcpServers`.
 
 ## Native Resume commands
 

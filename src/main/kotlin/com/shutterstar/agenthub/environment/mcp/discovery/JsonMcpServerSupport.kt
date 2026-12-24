@@ -108,6 +108,8 @@ internal object JsonMcpServerSupport {
             projectName = projectName,
             environmentFile = McpSecretSanitizer.sanitizeValue(rawEnvironmentFile),
             privateConfigurationFingerprint = privateFingerprint(privateConfiguration),
+            disabled = (server.fields[DISABLED_FIELD] as? JsonBoolean)?.value == true ||
+                (server.fields[ENABLED_FIELD] as? JsonBoolean)?.value == false,
         )
     }
 
@@ -145,6 +147,8 @@ internal object JsonMcpServerSupport {
     }
 
     private const val TYPE_FIELD = "type"
+    private const val DISABLED_FIELD = "disabled"
+    private const val ENABLED_FIELD = "enabled"
     private const val COMMAND_FIELD = "command"
     private const val ARGS_FIELD = "args"
     private const val URL_FIELD = "url"

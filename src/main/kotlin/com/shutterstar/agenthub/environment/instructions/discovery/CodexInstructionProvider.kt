@@ -1,5 +1,7 @@
 package com.shutterstar.agenthub.environment.instructions.discovery
 
+import com.shutterstar.agenthub.environment.mcp.discovery.McpConfigFileReader
+import com.shutterstar.agenthub.environment.mcp.discovery.CodexMcpConfigParser
 import com.shutterstar.agenthub.environment.discovery.EnvHomeDirectorySupport
 import com.shutterstar.agenthub.environment.instructions.model.InstructionScope
 import com.shutterstar.agenthub.environment.instructions.model.InstructionSource
@@ -17,16 +19,14 @@ class CodexInstructionProvider(
 
     override fun discoverProject(project: DiscoveredProject): List<InstructionSource> {
         val projectRoot = InstructionFileSupport.projectRoot(project) ?: return emptyList()
-        val candidates = InstructionFileSupport.scan(projectRoot) { _, file ->
-            file.fileName.toString() == OVERRIDE_FILE || file.fileName.toString() == INSTRUCTION_FILE
-        }
+        // Codex tries AGENTS.override.md, AGENTS.md, then the configured fallback names, one file per directory.
+        val names = listOf(OVERRIDE_FILE, INSTRUCTION_FILE) + fallbackNames()
+        val candidates = InstructionFileSupport.scan(projectRoot) { _, file -> file.fileName.toString() in names }
         return candidates
             .groupBy(Path::getParent)
             .values
             .mapNotNull { directoryFiles ->
-                val override = directoryFiles.firstOrNull { it.fileName.toString() == OVERRIDE_FILE }
-                val standard = directoryFiles.firstOrNull { it.fileName.toString() == INSTRUCTION_FILE }
-                (override ?: standard)?.let { path ->
+                directoryFiles.minByOrNull { names.indexOf(it.fileName.toString()) }?.let { path ->
                     InstructionFileSupport.source(
                         path,
                         InstructionScope.PROJECT,
@@ -38,6 +38,16 @@ class CodexInstructionProvider(
             }
             .sortedBy { it.path.lowercase() }
     }
+
+    private fun fallbackNames(): List<String> = McpConfigFileReader.read(codexDirectory.resolve("config.toml"))
+        ?.let { content ->
+            runCatching {
+                CodexMcpConfigParser.parseValues(content)[listOf("project_doc_fallback_filenames")]
+                    ?.let(CodexMcpConfigParser::parseStringArray)
+            }.getOrNull()
+        }
+        .orEmpty()
+        .filter { it.isNotBlank() && '/' !in it && '\\' !in it }
 
     private fun preferredSource(directory: Path, scope: InstructionScope): InstructionSource? =
         InstructionFileSupport.source(

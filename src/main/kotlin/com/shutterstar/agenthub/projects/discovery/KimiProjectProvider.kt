@@ -57,8 +57,7 @@ class KimiProjectProvider(
         val statistics = SessionStatisticsAccumulator(agentId)
         val wire = sessionDirectory.resolve(AGENTS_DIRECTORY).resolve(MAIN_AGENT_DIRECTORY).resolve(WIRE_FILE)
         val tally = UserMessageTally.scanJsonl(wire, SCAN_MARKERS) { line ->
-            if (MetadataJsonParser.topLevelStringFields(line, TURN_FIELDS)[TYPE_FIELD] != TURN_BEGIN_TYPE) return@scanJsonl
-            val input = MetadataJsonParser.topLevelStringFields(line, TURN_FIELDS)[USER_INPUT_FIELD]
+            val input = typedPrompt(line)
             if (input.isNullOrBlank()) return@scanJsonl
             add(input)
             statistics.userPrompt(input)
@@ -73,6 +72,20 @@ class KimiProjectProvider(
             metadata = tally?.metadata().orEmpty() + listOfNotNull(strings[TITLE_FIELD]?.takeIf { it.isNotBlank() }?.let { TITLE_FIELD to it }),
             statistics = statistics.snapshot(),
         )
+    }
+
+    /** The text of a prompt the user typed: `turn.prompt`/`turn.steer` with a user origin, or the older `turn_begin`. */
+    private fun typedPrompt(line: String): String? {
+        val fields = MetadataJsonParser.topLevelStringFields(line, TURN_FIELDS)
+        return when (fields[TYPE_FIELD]) {
+            TURN_BEGIN_TYPE -> fields[USER_INPUT_FIELD]
+            in PROMPT_TYPES -> {
+                val origin = MetadataJsonParser.rawTopLevelField(line, ORIGIN_FIELD) ?: return null
+                if (MetadataJsonParser.topLevelStringFields(origin, ORIGIN_FIELDS)[ORIGIN_KIND_FIELD] != USER_ORIGIN) return null
+                MessageContentExtractor.text(MetadataJsonParser.rawTopLevelField(line, INPUT_FIELD))
+            }
+            else -> null
+        }
     }
 
     /** Epoch milliseconds, or — for small values — seconds (the CLI itself normalizes both). */
@@ -99,11 +112,17 @@ class KimiProjectProvider(
         private const val TYPE_FIELD = "type"
         private const val TURN_BEGIN_TYPE = "turn_begin"
         private const val USER_INPUT_FIELD = "userInput"
+        private const val INPUT_FIELD = "input"
+        private const val ORIGIN_FIELD = "origin"
+        private const val ORIGIN_KIND_FIELD = "kind"
+        private const val USER_ORIGIN = "user"
+        private val PROMPT_TYPES = setOf("turn.prompt", "turn.steer")
+        private val ORIGIN_FIELDS = setOf(ORIGIN_KIND_FIELD)
         private val STATE_STRING_FIELDS = setOf(ID_FIELD, CWD_FIELD, TITLE_FIELD)
         private val ARCHIVED_ONLY = setOf(ARCHIVED_FIELD)
         private val TIME_FIELDS = setOf(CREATED_AT_FIELD, UPDATED_AT_FIELD)
         private val TURN_FIELDS = setOf(TYPE_FIELD, USER_INPUT_FIELD)
-        private val SCAN_MARKERS = listOf("\"turn_begin\"")
+        private val SCAN_MARKERS = listOf("\"turn_begin\"", "\"turn.prompt\"", "\"turn.steer\"")
         private val LOG: Logger = Logger.getLogger(KimiProjectProvider::class.java.name)
 
         private fun defaultDataDirectory(): Path =

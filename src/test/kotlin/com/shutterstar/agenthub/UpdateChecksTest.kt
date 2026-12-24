@@ -399,6 +399,48 @@ class UpdateChecksTest {
     }
 
     @Test
+    fun `an npm managed Grok is judged by the binary that runs, not by the npm package`() {
+        val grok = CodingAgents.all.first { it.id == "grok" }
+        val checker = UpdateChecker(
+            runCommand = { cmd ->
+                when (cmd) {
+                    "npm ls -g --depth=0 --json" -> """{"dependencies":{"@xai-official/grok":{"version":"1.0.116"}}}"""
+                    "npm outdated -g --json" -> "{}"
+                    "grok --version" -> "grok 1.0.13 (5e9a58528b76) [stable]"
+                    else -> ""
+                }
+            },
+            fetcher = FakeFetcher(mapOf("@xai-official/grok" to "1.0.116")),
+        )
+
+        val outcome = checker.check(listOf(grok))
+
+        assertEquals(listOf("grok"), outcome.outdated)
+        assertEquals("1.0.116", outcome.details.single().latestVersion)
+    }
+
+    @Test
+    fun `Kiro and ForgeCode are checked against their published releases`() {
+        val kiro = CodingAgents.all.first { it.id == "kiro" }
+        val forge = CodingAgents.all.first { it.id == "forge" }
+        val manifest = "https://prod.download.cli.kiro.dev/stable/latest/manifest.json"
+        assertEquals(VersionSource(VersionSource.Kind.JSON, manifest), kiro.resolvedVersionSource)
+        assertEquals(VersionSource(VersionSource.Kind.GITHUB, "tailcallhq/forgecode"), forge.resolvedVersionSource)
+        val checker = UpdateChecker(
+            runCommand = { cmd ->
+                when (cmd) {
+                    "kiro-cli --version" -> "kiro-cli-chat 2.20.1"
+                    "forge --version" -> "forge 2.13.21"
+                    else -> ""
+                }
+            },
+            fetcher = FakeFetcher(mapOf(manifest to "3.14.0", "tailcallhq/forgecode" to "v2.14.0")),
+        )
+
+        assertEquals(listOf("kiro", "forge"), checker.check(listOf(kiro, forge)).outdated)
+    }
+
+    @Test
     fun `empty agent list is a no-op`() {
         val outcome = UpdateChecker(runCommand = { "" }, fetcher = FakeFetcher(emptyMap())).check(emptyList())
         assertTrue(outcome.outdated.isEmpty())

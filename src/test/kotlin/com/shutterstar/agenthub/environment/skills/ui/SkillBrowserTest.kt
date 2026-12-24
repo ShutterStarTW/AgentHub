@@ -188,6 +188,25 @@ class SkillBrowserTest {
         assertEquals(setOf("claude"), merged.first { it.source.path == independentCopy.path }.agentIds)
     }
 
+    @Test fun `should filter disabled skills, for the chosen agent only`() {
+        fun skill(name: String, disabled: Set<String>) = AgentSkill(
+            SkillIdentity(name), name, null, SkillScope.GLOBAL,
+            listOf(SkillSource("claude", "/h/.claude/skills/$name", SkillScope.GLOBAL, false, "fp")),
+            setOf("claude"), SkillConsistency.SINGLE_SOURCE, disabled,
+        )
+        val rows = SkillBrowserModel.rows(
+            SkillBrowserContext(SkillScope.GLOBAL),
+            listOf(skill("off", setOf("claude")), skill("on", emptySet())),
+        )
+
+        fun titles(agentId: String?) =
+            SkillBrowserModel.filter(rows, "", SkillBrowserFilter.DISABLED, agentId).map { it.title }
+
+        assertEquals(listOf("off"), titles(null))
+        assertEquals(listOf("off"), titles("claude"))
+        assertEquals(emptyList<String>(), titles("codex"))
+    }
+
     @Test fun `user skills are listed by name, then the system skills by agent and name`() {
         fun source(agent: String, path: String, system: Boolean = false) = SkillSource(agent, path, SkillScope.GLOBAL, false, "fp", system = system)
         fun skill(name: String, source: SkillSource) =

@@ -1,5 +1,6 @@
 package com.shutterstar.agenthub.environment.skills.sync.target
 
+import com.shutterstar.agenthub.environment.discovery.ClineHomeSupport
 import com.shutterstar.agenthub.environment.skills.sync.model.SkillSyncTarget
 import com.shutterstar.agenthub.projects.model.DiscoveredProject
 import com.shutterstar.agenthub.projects.model.ProjectPathResolver
@@ -14,7 +15,12 @@ class ClineSkillSyncTarget(
     userHome: Path = AgentRuntime.userHome(),
 ) : SkillSyncTarget by DirectorySkillSyncTarget(
     agentId = "cline",
-    provider = NativeSkillDirectoryProvider("cline", userHome, Path.of(".cline", "skills")),
+    provider = NativeSkillDirectoryProvider(
+        "cline",
+        userHome,
+        Path.of(".cline", "skills"),
+        globalDirectory = ClineHomeSupport.directory(userHome).resolve("skills"),
+    ),
 ) {
     // No global compatibility root exists for Cline (ClineSkillProvider.discoverGlobal() reads
     // only the native root); the extra roots are project-scope only.

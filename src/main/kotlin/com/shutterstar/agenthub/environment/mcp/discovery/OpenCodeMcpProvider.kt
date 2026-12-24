@@ -156,5 +156,21 @@ class KiloMcpProvider(
 
 /** MiMo Code CLI (an OpenCode fork): `mimocode.json(c)` in its config directory, the project root and `.mimocode/`. */
 class MimoMcpProvider(
-    homeDirectory: Path = AgentRuntime.userHome(),
-) : OpenCodeFamilyMcpProvider(OpenCodeMcpFlavor.MIMO, homeDirectory)
+    private val homeDirectory: Path = AgentRuntime.userHome(),
+) : OpenCodeFamilyMcpProvider(OpenCodeMcpFlavor.MIMO, homeDirectory) {
+    // MiMo also loads the top-level `mcpServers` of Claude Code's `.claude.json` (config.ts `mergeClaudeMcp`).
+    override fun discoverGlobal(): List<RawMcpServer> =
+        (super.discoverGlobal() + claudeServers(homeDirectory, McpScope.GLOBAL, null)).distinctBy { it.name }
+
+    override fun discoverProject(project: DiscoveredProject): List<RawMcpServer> {
+        val root = ProjectPathResolver.resolveExistingRoot(project) ?: return super.discoverProject(project)
+        return (super.discoverProject(project) + claudeServers(root, McpScope.PROJECT, project.name)).distinctBy { it.name }
+    }
+
+    private fun claudeServers(directory: Path, scope: McpScope, projectName: String?): List<RawMcpServer> {
+        if (EnvHomeDirectorySupport.guardedValue("MIMOCODE_DISABLE_CLAUDE_CODE_MCP", homeDirectory) in setOf("1", "true")) {
+            return emptyList()
+        }
+        return JsonSettingsMcpSupport.discover(agentId, directory.resolve(".claude.json"), scope, projectName = projectName)
+    }
+}

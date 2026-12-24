@@ -97,4 +97,24 @@ class TrackedAgentCommandTest {
         assertTrue(script.contains("'/tmp/agent'\\''s result'"))
         assertTrue(script.contains("agenthub_exit_code=$?"))
     }
+
+    // IDE started from PowerShell 7: Windows PowerShell inherits its module paths and loses Get-FileHash.
+    @Test fun `terminal PowerShell script drops inherited PowerShell 7 module paths`() {
+        if (!OsDetector.isWindows()) return
+        val directory = Files.createTempDirectory("agenthub-modules-")
+        val script = directory.resolve("run.ps1")
+        val result = directory.resolve("exit-code")
+        Files.writeString(script, trackedCommandScript("Write-Output ${'$'}env:PSModulePath", result.toString(), true))
+        val builder = ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script.toString())
+            .redirectErrorStream(true)
+        builder.environment()["PSModulePath"] =
+            "C:\\x\\PowerShell\\Modules;C:\\x\\PowerShell\\7\\Modules;" +
+                "C:\\x\\microsoft.powershell_7\\Modules;C:\\x\\WindowsPowerShell\\Modules"
+        val process = builder.start()
+        val output = process.inputStream.use { String(it.readBytes()) }.filterNot { it == '\r' || it == '\n' }
+        assertTrue(process.waitFor(30, TimeUnit.SECONDS))
+        assertTrue(output.contains("x\\WindowsPowerShell\\Modules"), output)
+        assertFalse(output.contains("x\\PowerShell\\"), output)
+        assertFalse(output.contains("microsoft.powershell_7"), output)
+    }
 }

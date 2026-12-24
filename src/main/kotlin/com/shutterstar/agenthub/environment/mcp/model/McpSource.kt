@@ -5,4 +5,6 @@ data class McpSource(
     val configPath: String,
     val sourceName: String,
     val projectName: String? = null,
+    /** The config keeps the server but switches it off (`disabled: true` / `enabled: false`). */
+    val disabled: Boolean = false,
 )

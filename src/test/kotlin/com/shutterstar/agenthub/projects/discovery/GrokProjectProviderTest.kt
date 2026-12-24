@@ -4,6 +4,7 @@ import com.shutterstar.agenthub.json
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.charset.StandardCharsets
@@ -93,6 +94,88 @@ class GrokProjectProviderTest {
         assertEquals("folder-id", session.sessionId)
         assertEquals(project.toString(), session.rawProjectPath)
         assertEquals(Instant.parse("2026-09-03T09:00:00Z"), session.updatedAt)
+    }
+
+    @Test
+    fun `discovers Grok 2 sessions from agent-host metadata, prompt history and usage`() {
+        val project = tempDirectory.resolve("work/unified")
+        val meta = writeHostSession(
+            "host-session",
+            """{"schemaVersion":1,"sessionId":"host-session","origin":"host-native","createdAtMs":1798117595563,"updatedAtMs":1798117599054,"isArchived":false,"workspacePaths":[${json(project.toString())}]}""",
+        )
+        Files.writeString(
+            meta.parent.resolve("usage.json"),
+            """
+            {"sessionId":"host-session","session":{"inputTokens":14127,"outputTokens":32,"cachedReadTokens":6784,"cacheCreationTokens":0,
+             "reasoningTokens":31,"totalTokens":14159,"modelCalls":1,"modelUsage":{"grok-4.7":{"inputTokens":14127}}},"turns":[]}
+            """.trimIndent(),
+        )
+        Files.writeString(meta.parent.resolve("grok-session-tally"), """{"toolCalls":3,"compactions":0}""")
+        writePromptHistory(
+            project,
+            """{"session_id":"host-session","prompt":"git status","is_bash":true}""",
+            """{"session_id":"other","prompt":"Unrelated","is_bash":false}""",
+            """{"session_id":"host-session","prompt":"Fix the parser","is_bash":false}""",
+            """{"session_id":"host-session","prompt":"Add a test","is_bash":false}""",
+        )
+
+        val session = GrokProjectProvider(grokDirectory()).discover().single()
+
+        assertEquals("host-session", session.sessionId)
+        assertEquals(project.toString(), session.rawProjectPath)
+        assertEquals(Instant.ofEpochMilli(1798117595563), session.startedAt)
+        assertEquals(Instant.ofEpochMilli(1798117599054), session.updatedAt)
+        assertEquals("Fix the parser", session.metadata["firstMessage"])
+        assertEquals("2", session.metadata["messageCount"])
+        assertNull(session.metadata["archivedAt"])
+        assertEquals(meta.toAbsolutePath().normalize().toString(), session.sourcePath)
+        assertEquals("7343", session.statistics["inputTokens"])
+        assertEquals("6784", session.statistics["cachedTokens"])
+        assertEquals("32", session.statistics["outputTokens"])
+        assertEquals("14159", session.statistics["totalTokens"])
+        assertEquals("1", session.statistics["modelCalls"])
+        assertEquals("3", session.statistics["toolCalls"])
+        assertEquals("grok-4.7", session.statistics["models"])
+    }
+
+    @Test
+    fun `lists Grok 1 and Grok 2 sessions together and marks archived ones`() {
+        val project = tempDirectory.resolve("work/mixed")
+        writeSummary(project, "old", summary("old", project, "2026-09-01T10:00:00Z"))
+        writeHostSession(
+            "new",
+            """{"sessionId":"new","updatedAtMs":1798117599054,"isArchived":true,"workspacePaths":[${json(project.toString())}]}""",
+        )
+        writeHostSession("no-workspace", """{"sessionId":"no-workspace","workspacePaths":[]}""")
+        writeHostSession("broken", "{unfinished")
+
+        val sessions = GrokProjectProvider(grokDirectory()).discover().associateBy { it.sessionId }
+
+        assertEquals(setOf("old", "new"), sessions.keys)
+        assertEquals(Instant.ofEpochMilli(1798117599054).toString(), sessions.getValue("new").metadata["archivedAt"])
+    }
+
+    @Test
+    fun `discovers Grok 2 sessions when no Grok 1 session tree exists`() {
+        val project = tempDirectory.resolve("work/fresh")
+        writeHostSession("only", """{"sessionId":"only","workspacePaths":[${json(project.toString())}]}""")
+        val provider = GrokProjectProvider(grokDirectory())
+
+        assertTrue(provider.isAvailable())
+        assertEquals("only", provider.discover().single().sessionId)
+    }
+
+    private fun writeHostSession(sessionId: String, meta: String): Path {
+        val file = grokDirectory().resolve("agent-host/sessions").resolve(sessionId).resolve("meta.json")
+        Files.createDirectories(file.parent)
+        Files.writeString(file, meta)
+        return file
+    }
+
+    private fun writePromptHistory(project: Path, vararg lines: String) {
+        val file = sessionsDirectory().resolve(percentEncode(project.toString())).resolve("prompt_history.jsonl")
+        Files.createDirectories(file.parent)
+        Files.writeString(file, lines.joinToString("\n", postfix = "\n"))
     }
 
     private fun grokDirectory(): Path = tempDirectory.resolve(".grok")

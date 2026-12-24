@@ -73,7 +73,7 @@ internal data class SourceStat(
 )
 
 internal enum class SkillBrowserFilter(val label: String) {
-    ALL("All"), SHARED("Shared"), CONFLICTS("Conflicts"), SYSTEM("System"),
+    ALL("All"), SHARED("Shared"), CONFLICTS("Conflicts"), SYSTEM("System"), DISABLED("Disabled"),
 }
 
 /**
@@ -253,6 +253,9 @@ internal object SkillBrowserModel {
                 SkillBrowserFilter.SHARED -> row.source.shared
                 SkillBrowserFilter.CONFLICTS -> row.skill.consistency == SkillConsistency.DIFFERENT
                 SkillBrowserFilter.SYSTEM -> row.source.system
+                // With an agent chosen, only that agent's switch counts.
+                SkillBrowserFilter.DISABLED ->
+                    if (agentId == null) row.skill.disabledAgents.isNotEmpty() else agentId in row.skill.disabledAgents
             }
             val matchesOwnership = when (ownership) {
                 SkillOwnershipFilter.ALL -> true

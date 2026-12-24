@@ -28,7 +28,7 @@ internal class SkillBrowserDiscovery(
             SkillScope.GLOBAL -> discovery.discoverGlobalRecordsWithWarnings()
             SkillScope.PROJECT -> discovery.discoverProjectRecordsWithWarnings(requireNotNull(context.project))
         }
-        val skills = discovery.normalize(records)
+        val skills = discovery.normalize(records, context.project)
         // rows is left to its default (derived from context + skills) here.
         return SkillBrowserSnapshot(
             context,

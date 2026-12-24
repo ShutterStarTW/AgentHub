@@ -8,6 +8,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Inherited PowerShell 7 module paths break Windows PowerShell module loading (no Get-FileHash).
+$env:PSModulePath = ($env:PSModulePath -split ';' | Where-Object { $_ -notmatch '\\PowerShell\\(\d+\\)?Modules|\\microsoft\.powershell_' }) -join ';'
+# CLIs installed since the IDE started are only on the registry PATH.
+$env:Path = @($env:Path, [Environment]::GetEnvironmentVariable('Path','Machine'), [Environment]::GetEnvironmentVariable('Path','User')) -join ';'
 
 function Show-Usage {
     Write-Host @"
@@ -83,7 +87,12 @@ function Invoke-Update {
     if (Get-Command $Binary -ErrorAction SilentlyContinue) {
         Write-Host ("  [~] {0}" -f $Name) -ForegroundColor White
         # Registry update hints are shell text (fallback chains/pipes), matching bash run_update_command.
-        $updateOutput = (cmd /c "$UpdateCommand 2>&1") -join "`n"
+        # Script installers (irm ... | iex) are PowerShell, not cmd.
+        $updateOutput = if ($UpdateCommand -like "irm *") {
+            (powershell -NoProfile -ExecutionPolicy Bypass -Command $UpdateCommand 2>&1) -join "`n"
+        } else {
+            (cmd /c "$UpdateCommand 2>&1") -join "`n"
+        }
         $pipNoise = 'Collecting |Downloading |Installing collected|Using cached |Building wheels|Obtaining |Attempting|Running command|Getting requirements|Preparing metadata|Requirement already satisfied|Uninstalling |Successfully uninstalled|Found existing installation|which is incompatible|\[notice\]|WARNING|NOTE|DEPRECATION|ERROR: pip'
         $displayLines = $updateOutput -split "`n" | Where-Object { $_ -notmatch $pipNoise -and $_.Trim() -ne "" }
         if ($displayLines) {

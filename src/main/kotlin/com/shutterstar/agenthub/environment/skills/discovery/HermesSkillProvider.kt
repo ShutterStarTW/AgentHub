@@ -20,7 +20,7 @@ class HermesSkillProvider(
 ) : SkillProvider {
     override val agentId: String = AGENT_ID
     private val scanner = SkillDirectoryScanner()
-    private val skillsDirectory = HermesHomeSupport.homeDirectory(userHome, windowsRuntime).resolve(SKILLS_DIRECTORY)
+    private val skillsDirectory = HermesHomeSupport.activeDirectory(userHome, windowsRuntime).resolve(SKILLS_DIRECTORY)
 
     override fun discoverGlobal(): List<SkillSourceRecord> = scanner.discover(
         root = skillsDirectory,

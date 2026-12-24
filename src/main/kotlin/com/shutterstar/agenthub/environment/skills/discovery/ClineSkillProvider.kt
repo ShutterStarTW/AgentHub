@@ -1,5 +1,6 @@
 package com.shutterstar.agenthub.environment.skills.discovery
 
+import com.shutterstar.agenthub.environment.discovery.ClineHomeSupport
 import com.shutterstar.agenthub.environment.skills.model.SkillScope
 import com.shutterstar.agenthub.projects.model.DiscoveredProject
 import com.shutterstar.agenthub.projects.model.ProjectPathResolver
@@ -13,7 +14,7 @@ class ClineSkillProvider(
     private val scanner = SkillDirectoryScanner()
 
     override fun discoverGlobal(): List<SkillSourceRecord> =
-        scanner.discover(homeDirectory.resolve(".cline/skills"), agentId, SkillScope.GLOBAL, shared = false, projectName = null)
+        scanner.discover(ClineHomeSupport.directory(homeDirectory).resolve("skills"), agentId, SkillScope.GLOBAL, shared = false, projectName = null)
 
     override fun discoverProject(project: DiscoveredProject): List<SkillSourceRecord> {
         val root = ProjectPathResolver.resolveExistingRoot(project) ?: return emptyList()

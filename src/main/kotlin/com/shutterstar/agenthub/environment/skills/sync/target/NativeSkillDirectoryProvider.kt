@@ -16,4 +16,5 @@ internal class NativeSkillDirectoryProvider(
     agentId: String,
     userHome: Path,
     relativeSkillDirectory: Path,
-) : DirectorySkillProvider(agentId, userHome, relativeSkillDirectory, shared = false)
+    globalDirectory: Path = userHome.resolve(relativeSkillDirectory),
+) : DirectorySkillProvider(agentId, userHome, relativeSkillDirectory, shared = false, globalSkillDirectory = globalDirectory)

@@ -52,6 +52,9 @@ internal class SkillDetailPages(
             ui.addText(column, it.take(2000))
             ui.addDetailDivider(column)
         }
+        if (row.skill.disabledAgents.isNotEmpty()) {
+            ui.addText(column, "Disabled for: ${row.skill.disabledAgents.map { displayName(it) }.sorted().joinToString()}")
+        }
         ui.addSection(column, "Location", topGap = 0)
         ui.addSingleLineText(column, row.source.path)
         val actions = ui.buttonRow(actionModel.primaryActions(row).filter { it.group == ActionGroup.FILE || it.group == ActionGroup.MUTATION })

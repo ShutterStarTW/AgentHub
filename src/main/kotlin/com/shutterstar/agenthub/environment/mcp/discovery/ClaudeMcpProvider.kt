@@ -1,5 +1,7 @@
 package com.shutterstar.agenthub.environment.mcp.discovery
 
+import com.shutterstar.agenthub.environment.discovery.ClaudePlugins
+import com.shutterstar.agenthub.environment.discovery.AgentSettingsReader
 import com.shutterstar.agenthub.environment.discovery.EnvHomeDirectorySupport
 import com.shutterstar.agenthub.environment.mcp.model.McpScope
 import com.shutterstar.agenthub.environment.mcp.model.McpTransport
@@ -13,21 +15,38 @@ import com.shutterstar.agenthub.OsDetector
 import com.shutterstar.agenthub.AgentRuntime
 
 class ClaudeMcpProvider(
-    homeDirectory: Path = AgentRuntime.userHome(),
+    private val homeDirectory: Path = AgentRuntime.userHome(),
 ) : McpProvider {
     override val agentId: String = AGENT_ID
+
+    private val settingsFile =
+        EnvHomeDirectorySupport.resolveGuarded("CLAUDE_CONFIG_DIR", homeDirectory, ".claude").resolve("settings.json")
 
     // With CLAUDE_CONFIG_DIR set, Claude Code keeps .claude.json inside that directory instead of the home directory.
     private val userConfig = EnvHomeDirectorySupport.resolveFileGuarded("CLAUDE_CONFIG_DIR", homeDirectory, CLAUDE_CONFIG_FILE)
 
     override fun discoverGlobal(): List<RawMcpServer> {
-        val root = readRoot(userConfig) ?: return emptyList()
-        return parseServerContainer(
-            container = root.fields[MCP_SERVERS_FIELD],
+        val own = parseServerContainer(
+            container = readRoot(userConfig)?.fields?.get(MCP_SERVERS_FIELD),
             configPath = userConfig,
             scope = McpScope.GLOBAL,
         )
+        return own + pluginServers(projectRoot = null, projectName = null)
     }
+
+    /** A plugin's `.mcp.json` and the inline `mcpServers` of its manifest. */
+    private fun pluginServers(projectRoot: Path?, projectName: String?): List<RawMcpServer> =
+        ClaudePlugins.installed(homeDirectory, projectRoot)
+            .filter { if (projectRoot == null) it.projectPath == null else it.projectPath == projectRoot }
+            .flatMap { plugin ->
+                val scope = if (projectRoot == null) McpScope.GLOBAL else McpScope.PROJECT
+                listOf(PROJECT_MCP_FILE, PLUGIN_MANIFEST).flatMap { relative ->
+                    val file = plugin.directory.resolve(relative)
+                    val root = readRoot(file)
+                    val container = root?.fields?.get(MCP_SERVERS_FIELD) ?: root?.takeIf { relative == PROJECT_MCP_FILE }
+                    parseServerContainer(container, file, scope, projectName)
+                }.map { if (plugin.enabled) it else it.copy(disabled = true) }
+            }
 
     override fun discoverProject(project: DiscoveredProject): List<RawMcpServer> {
         val projectRoot = ProjectPathResolver.resolveExistingRoot(project) ?: return emptyList()
@@ -41,19 +60,28 @@ class ClaudeMcpProvider(
             )
         }.orEmpty()
         val localServers = discoverLocalProjectServers(projectRoot, project.name)
-        return sharedServers + localServers
+        // `/mcp` records the switched-off names per project in .claude.json; settings files can reject .mcp.json entries.
+        val entry = localProjectEntries(projectRoot)
+        val disabled = entry.flatMapTo(hashSetOf()) { it.stringArray("disabledMcpServers") }
+        val rejected = entry.flatMapTo(hashSetOf()) { it.stringArray("disabledMcpjsonServers") }
+        listOf(settingsFile, projectRoot.resolve(".claude/settings.json"), projectRoot.resolve(".claude/settings.local.json"))
+            .forEach { rejected += AgentSettingsReader.strings(it, "disabledMcpjsonServers") }
+        return sharedServers.map { if (it.name in disabled || it.name in rejected) it.copy(disabled = true) else it } +
+            localServers.map { if (it.name in disabled) it.copy(disabled = true) else it } +
+            pluginServers(projectRoot, project.name)
+    }
+
+    private fun localProjectEntries(projectRoot: Path): List<JsonObject> {
+        val projects = readRoot(userConfig)?.fields?.get(PROJECTS_FIELD) as? JsonObject ?: return emptyList()
+        return projects.fields.entries
+            .filter { pathsMatch(it.key, projectRoot) }
+            .mapNotNull { it.value as? JsonObject }
     }
 
     private fun discoverLocalProjectServers(projectRoot: Path, projectName: String): List<RawMcpServer> {
-        val root = readRoot(userConfig) ?: return emptyList()
-        val projects = root.fields[PROJECTS_FIELD] as? JsonObject ?: return emptyList()
-        return projects.fields.entries.flatMap { (configuredPath, projectValue) ->
-            if (!pathsMatch(configuredPath, projectRoot)) {
-                return@flatMap emptyList()
-            }
-            val projectObject = projectValue as? JsonObject ?: return@flatMap emptyList()
+        return localProjectEntries(projectRoot).flatMap { entry ->
             parseServerContainer(
-                container = projectObject.fields[MCP_SERVERS_FIELD],
+                container = entry.fields[MCP_SERVERS_FIELD],
                 configPath = userConfig,
                 scope = McpScope.PROJECT,
                 projectName = projectName,
@@ -155,6 +183,7 @@ class ClaudeMcpProvider(
         const val AGENT_ID = "claude"
         const val CLAUDE_CONFIG_FILE = ".claude.json"
         const val PROJECT_MCP_FILE = ".mcp.json"
+        const val PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
         const val PROJECTS_FIELD = "projects"
         const val MCP_SERVERS_FIELD = "mcpServers"
         const val TYPE_FIELD = "type"

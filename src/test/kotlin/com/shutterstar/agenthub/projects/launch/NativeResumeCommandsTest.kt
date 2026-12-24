@@ -10,6 +10,21 @@ import org.junit.jupiter.api.Test
 
 class NativeResumeCommandsTest {
     @Test
+    fun `a Grok 2 session is refused when the installed grok is 1x`() {
+        val host = "/home/u/.grok/agent-host/sessions/abc/meta.json"
+        val legacy = "/home/u/.grok/sessions/%2Fwork/abc/summary.json"
+
+        val reason = NativeResumeCommands.versionMismatch("grok", host) { "grok 1.0.13 (5e9a58528b76)" }
+
+        assertNotNull(reason)
+        assertTrue(reason!!.contains("1.0.13"))
+        assertNull(NativeResumeCommands.versionMismatch("grok", host) { "grok 2.0.25 (d45bc0d81417, public 1.0.116)" })
+        assertNull(NativeResumeCommands.versionMismatch("grok", host) { "" })
+        assertNull(NativeResumeCommands.versionMismatch("grok", legacy) { error("1.x sessions need no probe") })
+        assertNull(NativeResumeCommands.versionMismatch("claude", host) { error("only Grok is version bound") })
+    }
+
+    @Test
     fun `builds the verified resume command for each supported agent`() {
         val id = "0b1f7a2e-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
         assertEquals("claude --resume $id", NativeResumeCommands.command("claude", id))

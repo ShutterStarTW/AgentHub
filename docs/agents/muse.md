@@ -6,14 +6,17 @@
 # Install with curl (macOS / Linux)
 curl -fsSL https://dev.meta.ai/install.sh | bash
 
-# Windows (via WSL)
-wsl bash -c "curl -fsSL https://dev.meta.ai/install.sh | bash"
+# Windows (PowerShell)
+irm https://dev.meta.ai/install.ps1 | iex
 
 # Update (re-run the installer; Muse Code also auto-updates hourly)
 curl -fsSL https://dev.meta.ai/install.sh | bash
 
 # Uninstall
 rm -f ~/.local/bin/muse ~/.local/bin/muse-bin-*
+
+# Uninstall on Windows
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\Programs\muse"
 ```
 
 > via [dev.meta.ai/docs/muse-code](https://dev.meta.ai/docs/muse-code)
@@ -29,8 +32,7 @@ rm -f ~/.local/bin/muse ~/.local/bin/muse-bin-*
 
 Muse Code is Meta's terminal coding agent, powered by the Muse Spark model family. It reads
 your codebase, plans changes, writes and edits code, and validates the results, coordinating
-multiple persistent subagents for larger tasks. There is no native Windows build &mdash; it
-runs under WSL2 on Windows.
+multiple persistent subagents for larger tasks. It runs natively on macOS, Linux and Windows.
 
 ```
 % muse

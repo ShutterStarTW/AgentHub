@@ -1,5 +1,6 @@
 package com.shutterstar.agenthub.environment.skills.discovery
 
+import com.shutterstar.agenthub.environment.discovery.ClaudePlugins
 import com.shutterstar.agenthub.environment.discovery.EnvHomeDirectorySupport
 import com.shutterstar.agenthub.environment.skills.model.SkillScope
 import com.shutterstar.agenthub.projects.model.DiscoveredProject
@@ -19,7 +20,7 @@ import com.shutterstar.agenthub.AgentRuntime
  * main scan below also excludes that directory - otherwise a trashed skill would resurface as an active one.
  */
 class ClaudeSkillProvider(
-    userHome: Path = AgentRuntime.userHome(),
+    private val userHome: Path = AgentRuntime.userHome(),
 ) : DirectorySkillProvider(
     agentId = "claude",
     userHome = userHome,
@@ -47,8 +48,22 @@ class ClaudeSkillProvider(
             projectName = null,
             system = true,
         )
-        return (own + synced).distinctBy { it.path }
+        return (own + synced + pluginSkills(projectRoot = null, projectName = null)).distinctBy { it.path }
     }
+
+    /** User-wide plugin installs are global; installs bound to a project are listed with that project. */
+    private fun pluginSkills(projectRoot: Path?, projectName: String?): List<SkillSourceRecord> =
+        ClaudePlugins.installed(userHome, projectRoot)
+            .filter { if (projectRoot == null) it.projectPath == null else it.projectPath == projectRoot }
+            .flatMap {
+                scanner.discover(
+                    root = it.directory.resolve("skills"),
+                    agentId = agentId,
+                    scope = if (projectRoot == null) SkillScope.GLOBAL else SkillScope.PROJECT,
+                    shared = false,
+                    projectName = projectName,
+                )
+            }
 
     /**
      * Claude Code also loads nested `<subdir>/.claude/skills` (monorepo packages): sessions started in or
@@ -56,13 +71,15 @@ class ClaudeSkillProvider(
      */
     override fun discoverProject(project: DiscoveredProject): List<SkillSourceRecord> {
         val projectRoot = ProjectPathResolver.resolveExistingRoot(project) ?: return emptyList()
-        return scanner.discoverNestedProjectSkills(
-            projectRoot = projectRoot,
-            ownerDirectoryName = CLAUDE_DIRECTORY,
-            agentId = agentId,
-            shared = false,
-            projectName = project.name,
-        )
+        return (
+            scanner.discoverNestedProjectSkills(
+                projectRoot = projectRoot,
+                ownerDirectoryName = CLAUDE_DIRECTORY,
+                agentId = agentId,
+                shared = false,
+                projectName = project.name,
+            ) + pluginSkills(projectRoot, project.name)
+            ).distinctBy { it.path }
     }
 
     private companion object {

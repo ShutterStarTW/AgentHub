@@ -13,8 +13,8 @@ import com.shutterstar.agenthub.AgentRuntime
  * `RULES.md` of the agent directory (`~/.omp/agent`); per project the native `.omp/AGENTS.md` / `.omp/RULES.md` and the
  * standalone `AGENTS.md` files (OMP ignores `AGENTS.md` inside other dot-directories — those belong to config-directory
  * providers). The vendor-neutral `.agent/AGENTS.md` and `.agents/AGENTS.md` are read at the user level and in the
- * project, like OMP's "Agent Dirs" provider does. The cross-tool
- * context providers (`.claude/CLAUDE.md`, `.gemini/GEMINI.md`, `.github/copilot-instructions.md`, …) and the
+ * project, like OMP's "Agent Dirs" provider does. Standalone `CLAUDE.md` files and the project's `.claude/CLAUDE.md`
+ * are read too. The other cross-tool context providers (`.gemini/GEMINI.md`, `.github/copilot-instructions.md`, …) and the
  * "nearest non-empty `.omp`" walk rule are not modelled.
  */
 class OmpInstructionProvider(
@@ -37,13 +37,18 @@ class OmpInstructionProvider(
 
     override fun discoverProject(project: DiscoveredProject): List<InstructionSource> {
         val projectRoot = InstructionFileSupport.projectRoot(project) ?: return emptyList()
-        return InstructionFileSupport.scan(projectRoot) { _, file ->
+        return InstructionFileSupport.scan(projectRoot) { root, file ->
             val name = file.fileName.toString()
             val parent = file.parent?.fileName?.toString().orEmpty()
             (name == AGENTS_FILE && (!parent.startsWith(".") || parent in NEUTRAL_DIRECTORIES)) ||
-                (parent == NATIVE_DIRECTORY && (name == AGENTS_FILE || name == RULES_FILE))
+                (parent == NATIVE_DIRECTORY && (name == AGENTS_FILE || name == RULES_FILE)) ||
+                (name == CLAUDE_FILE && (!parent.startsWith(".") || file.parent == root.resolve(CLAUDE_DIRECTORY)))
         }.mapNotNull { file ->
-            val type = if (file.fileName.toString() == RULES_FILE) InstructionType.AGENT_SPECIFIC else InstructionType.AGENTS_MD
+            val type = when (file.fileName.toString()) {
+                RULES_FILE -> InstructionType.AGENT_SPECIFIC
+                CLAUDE_FILE -> InstructionType.CLAUDE_MD
+                else -> InstructionType.AGENTS_MD
+            }
             InstructionFileSupport.source(file, InstructionScope.PROJECT, agentId, type, project.name)
         }
     }
@@ -52,6 +57,8 @@ class OmpInstructionProvider(
         const val AGENT_ID = "omp"
         const val AGENTS_FILE = "AGENTS.md"
         const val RULES_FILE = "RULES.md"
+        const val CLAUDE_FILE = "CLAUDE.md"
+        const val CLAUDE_DIRECTORY = ".claude"
         const val NATIVE_DIRECTORY = ".omp"
         /** `.agent` and `.agents`: the vendor-neutral directories OMP's "Agent Dirs" provider reads. */
         val NEUTRAL_DIRECTORIES = listOf(".agent", ".agents")

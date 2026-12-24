@@ -23,7 +23,7 @@ class HermesInstructionProvider(
     windowsRuntime: Boolean = AgentRuntime.isWindowsRuntime(),
 ) : InstructionProvider {
     override val agentId: String = AGENT_ID
-    private val hermesHome = HermesHomeSupport.homeDirectory(homeDirectory, windowsRuntime)
+    private val hermesHome = HermesHomeSupport.activeDirectory(homeDirectory, windowsRuntime)
 
     override fun discoverGlobal(): List<InstructionSource> = listOfNotNull(
         InstructionFileSupport.source(hermesHome.resolve(SOUL_FILE), InstructionScope.GLOBAL, agentId, InstructionType.AGENT_SPECIFIC),

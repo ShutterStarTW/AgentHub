@@ -8,6 +8,7 @@ import com.shutterstar.agenthub.environment.skills.model.SkillIdentity
 import com.shutterstar.agenthub.environment.skills.model.SkillScope
 import com.shutterstar.agenthub.environment.skills.model.SkillSource
 import com.shutterstar.agenthub.projects.model.DiscoveredProject
+import com.shutterstar.agenthub.projects.model.ProjectPathResolver
 import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 import java.security.MessageDigest
@@ -18,15 +19,17 @@ class SkillDiscoveryService(
     providers: List<SkillProvider>? = null,
     /** Only installed agents are discovered; the shared `.agents/skills` root needs one compatible installed agent. */
     private val isAgentVisible: (String) -> Boolean = { true },
+    /** Injected providers mean a fixture: the real settings files are then not read. */
+    private val disableRules: SkillDisableRules? = if (providers == null) SkillDisableRules() else null,
 ) : ProviderBackedDiscovery<SkillProvider, SkillSourceRecord>(
     { providers ?: defaultProviders.get() }, isAgentVisible, "skill", "SkillDiscovery", SkillProvider::agentId, "shared",
 ) {
     fun discoverGlobal(): List<AgentSkill> = normalize(discoverGlobalRecords())
 
-    fun discoverProject(project: DiscoveredProject): List<AgentSkill> = normalize(discoverProjectRecords(project))
+    fun discoverProject(project: DiscoveredProject): List<AgentSkill> = normalize(discoverProjectRecords(project), project)
 
     fun discover(project: DiscoveredProject): List<AgentSkill> =
-        normalize(discoverGlobalRecords() + discoverProjectRecords(project))
+        normalize(discoverGlobalRecords() + discoverProjectRecords(project), project)
 
     override fun discoverGlobalFrom(provider: SkillProvider) = provider.discoverGlobal()
 
@@ -37,15 +40,22 @@ class SkillDiscoveryService(
         provider.agentId?.let(isAgentVisible)
             ?: AgentCapabilityRegistry.agentIdsSupportingSharedSkills().any(isAgentVisible)
 
-    fun normalize(records: List<SkillSourceRecord>): List<AgentSkill> =
-        records
+    fun normalize(records: List<SkillSourceRecord>, project: DiscoveredProject? = null): List<AgentSkill> {
+        val projectRoot = project?.let { ProjectPathResolver.resolveExistingRoot(it) }
+        val disablements = mutableMapOf<String, SkillDisablement?>()
+        val disablementFor = { agentId: String ->
+            disablements.getOrPut(agentId) { disableRules?.forAgent(agentId, projectRoot) }
+        }
+        return records
             .groupBy { record -> NormalizationKey(normalizeName(record.name), record.scope) }
-            .mapNotNull { (key, groupedRecords) -> normalizeGroup(key, groupedRecords) }
+            .mapNotNull { (key, groupedRecords) -> normalizeGroup(key, groupedRecords, disablementFor) }
             .sortedWith(compareBy<AgentSkill> { it.name.lowercase(Locale.ROOT) }.thenBy { it.scope })
+    }
 
     private fun normalizeGroup(
         key: NormalizationKey,
         records: List<SkillSourceRecord>,
+        disablementFor: (String) -> SkillDisablement?,
     ): AgentSkill? {
         if (key.normalizedName.isBlank()) {
             return null
@@ -98,6 +108,11 @@ class SkillDiscoveryService(
             },
             compatibleAgents = compatibleAgents,
             consistency = consistency,
+            disabledAgents = compatibleAgents.filterTo(linkedSetOf()) { agentId ->
+                val own = sortedRecords.filter { it.shared || it.agentId == agentId }
+                val disablement = disablementFor(agentId)
+                disablement != null && own.isNotEmpty() && own.all { disablement.isDisabled(it.name, it.path) }
+            },
         )
     }
 

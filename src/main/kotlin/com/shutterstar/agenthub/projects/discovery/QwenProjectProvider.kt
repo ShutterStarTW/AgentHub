@@ -1,5 +1,6 @@
 package com.shutterstar.agenthub.projects.discovery
 
+import com.shutterstar.agenthub.environment.discovery.AgentSettingsReader
 import com.shutterstar.agenthub.environment.discovery.EnvHomeDirectorySupport
 import com.shutterstar.agenthub.projects.model.RawAgentProject
 import java.nio.file.Files
@@ -28,6 +29,7 @@ class QwenProjectProvider(
                     .limit(MAX_SCAN_ENTRIES.toLong())
                     .filter { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
                     .filter(::isSessionFile)
+                    .filter { it.parent?.fileName?.toString() != "archive" }
                     .sorted()
                     .map { runCatching { parseSession(it) }.getOrNull() }
                     .filter { it != null }
@@ -191,10 +193,13 @@ class QwenProjectProvider(
             TITLE_FIELD,
         )
 
-        // Sessions live under the runtime base directory: QWEN_RUNTIME_DIR, else QWEN_HOME, else ~/.qwen.
+        // Sessions live under the runtime base directory: QWEN_RUNTIME_DIR, else `advanced.runtimeOutputDir`, else QWEN_HOME, else ~/.qwen.
         private fun defaultQwenDirectory(): Path =
-            EnvHomeDirectorySupport.resolveFirst("QWEN_RUNTIME_DIR", "QWEN_HOME") {
-                AgentRuntime.userHome().resolve(".qwen")
+            EnvHomeDirectorySupport.resolveFirst("QWEN_RUNTIME_DIR") {
+                val home = AgentRuntime.userHome()
+                val qwenHome = EnvHomeDirectorySupport.resolveGuarded("QWEN_HOME", home, ".qwen")
+                val configured = AgentSettingsReader.string(qwenHome.resolve("settings.json"), "advanced", "runtimeOutputDir")
+                AgentSettingsReader.directory(configured, home) ?: qwenHome
             }
     }
 }

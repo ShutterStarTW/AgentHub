@@ -174,6 +174,7 @@ object EnvironmentUiModel {
                                 sourcePath = source.path,
                                 skillScope = source.scope,
                                 detail = skill.consistency.label(),
+                                extraDetailLines = listOfNotNull(DISABLED_NOTE.takeIf { agentId in skill.disabledAgents }),
                             ),
                         )
                     }
@@ -192,6 +193,7 @@ object EnvironmentUiModel {
                                 scope = server.scope.name.lowercase().replaceFirstChar(Char::uppercase),
                                 sourcePath = source.configPath,
                                 detail = "${server.transport.name} · ${server.consistency.label()}",
+                                extraDetailLines = listOfNotNull(DISABLED_NOTE.takeIf { source.disabled }),
                             ),
                         )
                     }
@@ -225,6 +227,11 @@ object EnvironmentUiModel {
         return EnvironmentComparison(agents = emptyList(), rows = sortedRows, warnings = warnings)
     }
 
+    private fun disabledLines(agentIds: List<String>, agentName: (String) -> String): List<String> =
+        if (agentIds.isEmpty()) emptyList() else listOf("Disabled for: ${agentIds.map(agentName).sorted().joinToString()}")
+
+    private const val DISABLED_NOTE = "Disabled in this agent's settings."
+
     fun agentSummary(environment: AgentEnvironment): AgentEnvironmentSummary = AgentEnvironmentSummary(
         globalSkillCount = environment.skills.count { it.scope == SkillScope.GLOBAL },
         projectSkillCount = environment.skills.count { it.scope == SkillScope.PROJECT },
@@ -257,6 +264,7 @@ object EnvironmentUiModel {
                         sourcePath = (skill.sources.firstOrNull { it.shared } ?: skill.sources.firstOrNull())?.path,
                         skillScope = skill.scope,
                         detail = skill.consistency.label(),
+                        extraDetailLines = disabledLines(skill.disabledAgents.filter { it in environment.agentIds }, agentName),
                     ),
                 )
             }
@@ -270,6 +278,7 @@ object EnvironmentUiModel {
                         scope = server.scope.name.lowercase().replaceFirstChar(Char::uppercase),
                         sourcePath = server.sources.firstOrNull()?.configPath,
                         detail = "${server.transport.name} · ${server.consistency.label()}",
+                        extraDetailLines = disabledLines(server.sources.filter { it.disabled }.map { it.agentId }.distinct(), agentName),
                     ),
                 )
             }

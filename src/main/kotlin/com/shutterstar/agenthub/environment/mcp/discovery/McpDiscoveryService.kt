@@ -70,6 +70,7 @@ class McpDiscoveryService(
                     configPath = record.configPath,
                     sourceName = record.name,
                     projectName = record.projectName,
+                    disabled = record.disabled,
                 )
             },
             scope = key.scope,

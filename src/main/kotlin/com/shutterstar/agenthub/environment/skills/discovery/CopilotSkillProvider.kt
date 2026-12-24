@@ -9,6 +9,7 @@ import java.nio.file.Path
 
 class CopilotSkillProvider(
     private val copilotDirectory: Path = defaultCopilotDirectory(),
+    private val extraDirectories: List<Path> = EnvHomeDirectorySupport.directoryList("COPILOT_SKILLS_DIRS"),
 ) : SkillProvider {
     override val agentId: String = AGENT_ID
     private val scanner = SkillDirectoryScanner()
@@ -26,7 +27,10 @@ class CopilotSkillProvider(
                 scanner.discover(root, agentId, SkillScope.GLOBAL, shared = false, projectName = null)
             }
         }
-        return (own + plugins).distinctBy { it.path }
+        val extra = extraDirectories.flatMap { root ->
+            scanner.discover(root, agentId, SkillScope.GLOBAL, shared = false, projectName = null)
+        }
+        return (own + plugins + extra).distinctBy { it.path }
     }
 
     override fun discoverProject(project: DiscoveredProject): List<SkillSourceRecord> {
@@ -34,6 +38,7 @@ class CopilotSkillProvider(
         return listOf(
             projectRoot.resolve(GITHUB_DIRECTORY).resolve(SKILLS_DIRECTORY),
             projectRoot.resolve(CLAUDE_DIRECTORY).resolve(SKILLS_DIRECTORY),
+            projectRoot.resolve(COPILOT_DIRECTORY).resolve(SKILLS_DIRECTORY),
         ).flatMap { root ->
             scanner.discover(
                 root = root,

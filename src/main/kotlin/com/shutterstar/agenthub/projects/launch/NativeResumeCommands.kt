@@ -1,6 +1,7 @@
 package com.shutterstar.agenthub.projects.launch
 
 import com.shutterstar.agenthub.LaunchFlags
+import com.shutterstar.agenthub.VersionCompare
 
 /**
  * The shell command that reopens a discovered session in its own agent: no context translation and no cross-agent
@@ -76,6 +77,18 @@ object NativeResumeCommands {
         nativeResumeId.isNullOrBlank() -> "This session has no resume ID recorded"
         !safeId.matches(nativeResumeId.trim()) -> "This session's resume ID is not in a form AgentHub can pass safely to a command line"
         else -> null
+    }
+
+    /**
+     * Why the installed CLI cannot open this session, or null. Grok 2.x keeps sessions (`meta.json`) where 1.x does
+     * not look. [versionOutput] runs `grok --version` and is only asked for such a session; off the EDT.
+     */
+    fun versionMismatch(agentId: String, sourcePath: String?, versionOutput: () -> String): String? {
+        if (agentId != "grok" || sourcePath?.replace('\\', '/')?.endsWith("/meta.json") != true) return null
+        val installed = VersionCompare.parse(versionOutput()) ?: return null
+        if (installed.first() >= 2) return null
+        return "This session was saved by Grok 2.x, which the installed grok ${installed.joinToString(".")} cannot open. " +
+            "Run `grok update`, then `grok update --channel unified`."
     }
 
     /**

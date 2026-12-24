@@ -1,5 +1,7 @@
 package com.shutterstar.agenthub.environment.config.discovery
 
+import com.shutterstar.agenthub.environment.discovery.ClineHomeSupport
+import com.shutterstar.agenthub.environment.discovery.VibeConfigFragments
 import com.shutterstar.agenthub.environment.discovery.EnvHomeDirectorySupport
 import com.shutterstar.agenthub.environment.discovery.HermesHomeSupport
 import com.shutterstar.agenthub.environment.discovery.MimoHomeSupport
@@ -116,7 +118,7 @@ class HermesConfigProvider(
     windowsRuntime: Boolean = AgentRuntime.isWindowsRuntime(),
 ) : FileConfigProvider(
     "hermes",
-    listOf(HermesHomeSupport.homeDirectory(homeDirectory, windowsRuntime).resolve("config.yaml")),
+    listOf(HermesHomeSupport.activeDirectory(homeDirectory, windowsRuntime).resolve("config.yaml")),
     emptyList(),
 )
 
@@ -131,7 +133,7 @@ class OpenClawConfigProvider(homeDirectory: Path = home()) : FileConfigProvider(
 class ClineConfigProvider(homeDirectory: Path = home()) : FileConfigProvider(
     "cline",
     // settings/providers.json holds the API keys and is deliberately not inventoried.
-    agentHome(homeDirectory, "CLINE_DATA_DIR", ".cline/data").let {
+    ClineHomeSupport.dataDirectory(homeDirectory).let {
         listOf(it.resolve("settings/global-settings.json"), it.resolve("globalState.json"))
     },
     emptyList(),
@@ -157,12 +159,16 @@ class MimoConfigProvider(homeDirectory: Path = home()) : FileConfigProvider(
     listOf("mimocode.json", "mimocode.jsonc", ".mimocode/mimocode.json", ".mimocode/mimocode.jsonc", ".mimocode/tui.json", ".mimocode/tui.jsonc"),
 )
 
-/** Mistral Vibe: `config.toml` in the vibe home (`~/.vibe`, or `VIBE_HOME`) and the project's `.vibe/config.toml`; inventory only (TOML). */
+/** Mistral Vibe: `config.toml` and `config.d` TOML fragments in the vibe home (`~/.vibe`, or `VIBE_HOME`) and the project's `.vibe/config.toml`; inventory only (TOML). */
 class VibeConfigProvider(homeDirectory: Path = home()) : FileConfigProvider(
     "vibe",
     listOf(agentHome(homeDirectory, "VIBE_HOME", ".vibe").resolve("config.toml")),
     listOf(".vibe/config.toml"),
-)
+) {
+    private val vibeHome = agentHome(homeDirectory, "VIBE_HOME", ".vibe")
+
+    override fun listedGlobalPaths(): List<Path> = VibeConfigFragments.list(vibeHome)
+}
 
 /**
  * Junie CLI: `config.json`, `settings.json`, `allowlist.json` and `sandbox.json` in the junie home (`~/.junie`, or `JUNIE_HOME`) and

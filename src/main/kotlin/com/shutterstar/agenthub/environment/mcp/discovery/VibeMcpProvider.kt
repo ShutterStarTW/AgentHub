@@ -1,6 +1,7 @@
 package com.shutterstar.agenthub.environment.mcp.discovery
 
 import com.shutterstar.agenthub.environment.discovery.EnvHomeDirectorySupport
+import com.shutterstar.agenthub.environment.discovery.VibeConfigFragments
 import com.shutterstar.agenthub.environment.mcp.model.McpScope
 import com.shutterstar.agenthub.projects.model.DiscoveredProject
 import com.shutterstar.agenthub.projects.model.ProjectPathResolver
@@ -11,8 +12,8 @@ import com.shutterstar.agenthub.AgentRuntime
 
 /**
  * Mistral Vibe MCP servers (`vibe/core/config/vibe_schema.py`, `models.py`): the `[[mcp_servers]]` entries of the user
- * `config.toml` in the vibe home (`~/.vibe`, or `VIBE_HOME`) and of the project's `.vibe/config.toml` (which Vibe only
- * applies once the folder is trusted). Connector-provided servers and plugin servers are not modelled.
+ * `config.toml` in the vibe home (`~/.vibe`, or `VIBE_HOME`), its `config.d` TOML fragments, and of the project's
+ * `.vibe/config.toml` (which Vibe only applies once the folder is trusted). Connector-provided servers and plugin servers are not modelled.
  */
 class VibeMcpProvider(
     homeDirectory: Path = AgentRuntime.userHome(),
@@ -20,7 +21,11 @@ class VibeMcpProvider(
     override val agentId: String = AGENT_ID
     private val vibeHome = EnvHomeDirectorySupport.resolveGuarded("VIBE_HOME", homeDirectory, VIBE_DIRECTORY)
 
-    override fun discoverGlobal(): List<RawMcpServer> = discoverConfig(vibeHome.resolve(CONFIG_FILE), McpScope.GLOBAL)
+    // Vibe merges by server name: config.toml wins over the fragments, a later fragment over an earlier one.
+    override fun discoverGlobal(): List<RawMcpServer> =
+        (listOf(vibeHome.resolve(CONFIG_FILE)) + VibeConfigFragments.list(vibeHome).asReversed())
+            .flatMap { discoverConfig(it, McpScope.GLOBAL) }
+            .distinctBy { it.name }
 
     override fun discoverProject(project: DiscoveredProject): List<RawMcpServer> {
         val root = ProjectPathResolver.resolveExistingRoot(project) ?: return emptyList()

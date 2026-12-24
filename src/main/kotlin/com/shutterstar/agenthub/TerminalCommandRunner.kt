@@ -157,6 +157,7 @@ object TerminalCommandRunner {
         val settings = AgentSettingsState.getInstance()
         val snapshot = settings.executionSnapshot()
         ApplicationManager.getApplication().executeOnPooledThread {
+            WindowsPath.refresh()
             val command = LaunchFlags.build(agent.command, agent.launchFlags) { AgentDetector.shellOutput(it, executionSettings = snapshot.settings) }
             ApplicationManager.getApplication().invokeLater({
                 if (!project.isDisposed && settings.isExecutionCurrent(snapshot)) run(project, title, command, workingDirectory, snapshot.settings)
@@ -172,7 +173,8 @@ object TerminalCommandRunner {
         executionSettings: WslSupport.Settings = WslSupport.settings,
     ) {
         if (!(OsDetector.isWindows() && executionSettings.useWsl)) {
-            runInTerminal(project, title, command, workingDirectory)
+            val prefix = if (OsDetector.isWindows()) WindowsPath.launchPrefix(command) else ""
+            runInTerminal(project, title, prefix + command, workingDirectory)
             return
         }
         // WSL mode: wrap for the (PowerShell) terminal line. A Windows working directory is mapped by wsl.exe to
@@ -222,7 +224,7 @@ object TerminalCommandRunner {
 
 internal fun runBackgroundProcess(
     argv: List<String>,
-    start: (List<String>) -> Process = { ProcessBuilder(it).redirectErrorStream(true).start() },
+    start: (List<String>) -> Process = { commandProcess(it).start() },
 ): Int = try {
     val process = start(argv)
     // Drain output while waiting: a full stdout pipe must not stall an installer.
@@ -239,9 +241,24 @@ internal fun runBackgroundProcess(
     -1
 }
 
+/** A CLI installed since the IDE started is only on the registry PATH (see [WindowsPath]). */
+private const val APPEND_REGISTRY_PATH =
+    "\$env:Path = @(\$env:Path, [Environment]::GetEnvironmentVariable('Path','Machine'), " +
+        "[Environment]::GetEnvironmentVariable('Path','User')) -join ';'"
+
+/**
+ * Windows PowerShell started below a PowerShell 7 process inherits its module paths, then cannot load its own
+ * modules (`Get-FileHash` is missing and script installers fail).
+ */
+private const val DROP_POWERSHELL_7_MODULES =
+    "\$env:PSModulePath = (\$env:PSModulePath -split ';' | " +
+        "Where-Object { \$_ -notmatch '\\\\PowerShell\\\\(\\d+\\\\)?Modules|\\\\microsoft\\.powershell_' }) -join ';'"
+
 internal fun trackedCommandScript(command: String, resultPath: String, powershell: Boolean): String =
     if (powershell) {
         """
+        $DROP_POWERSHELL_7_MODULES
+        $APPEND_REGISTRY_PATH
         ${'$'}agentHubExitCode = 1
         try {
             ${'$'}global:LASTEXITCODE = 0
@@ -268,4 +285,10 @@ internal fun trackedCommandScript(command: String, resultPath: String, powershel
 
 /** Detached toolbar operations discard output so a full pipe cannot stop an installer. */
 internal fun startDetachedBackgroundProcess(argv: List<String>): Process =
-    ProcessBuilder(argv).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+    commandProcess(argv).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
+
+private fun commandProcess(argv: List<String>): ProcessBuilder = ProcessBuilder(argv).redirectErrorStream(true).also {
+    // Without the variable Windows PowerShell builds its own default (see [DROP_POWERSHELL_7_MODULES]).
+    if (argv.firstOrNull() == "powershell") it.environment().remove("PSModulePath")
+    WindowsPath.applyTo(it)
+}

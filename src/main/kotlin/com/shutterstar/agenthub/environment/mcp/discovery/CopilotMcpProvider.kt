@@ -1,5 +1,6 @@
 package com.shutterstar.agenthub.environment.mcp.discovery
 
+import com.shutterstar.agenthub.environment.discovery.AgentSettingsReader
 import com.shutterstar.agenthub.environment.discovery.EnvHomeDirectorySupport
 import com.shutterstar.agenthub.environment.discovery.CopilotPluginDiscoverySupport
 import com.shutterstar.agenthub.environment.mcp.model.McpScope
@@ -23,7 +24,7 @@ class CopilotMcpProvider(
             }.orEmpty()
             fromFiles + inline
         }
-        return (own + plugins).distinctBy { it.configPath to it.name }
+        return markDisabled((own + plugins).distinctBy { it.configPath to it.name }, projectRoot = null)
     }
 
     override fun discoverProject(project: DiscoveredProject): List<RawMcpServer> {
@@ -34,7 +35,18 @@ class CopilotMcpProvider(
         } else {
             projectRoot.resolve(GITHUB_DIRECTORY).resolve(SHARED_MCP_FILE)
         }
-        return discoverConfig(configPath, McpScope.PROJECT, project.name)
+        val workspaceConfig = projectRoot.resolve(COPILOT_DIRECTORY).resolve(GLOBAL_MCP_FILE)
+        val servers = listOf(configPath, workspaceConfig).flatMap { discoverConfig(it, McpScope.PROJECT, project.name) }
+        return markDisabled(servers, projectRoot)
+    }
+
+    private fun markDisabled(servers: List<RawMcpServer>, projectRoot: Path?): List<RawMcpServer> {
+        val settings = listOf(copilotDirectory.resolve("settings.json")) + listOfNotNull(
+            projectRoot?.resolve(".github/copilot/settings.json"),
+            projectRoot?.resolve(".github/copilot/settings.local.json"),
+        )
+        val disabled = settings.flatMapTo(hashSetOf()) { AgentSettingsReader.strings(it, "disabledMcpServers") }
+        return servers.map { if (it.name in disabled) it.copy(disabled = true) else it }
     }
 
     private fun discoverConfig(

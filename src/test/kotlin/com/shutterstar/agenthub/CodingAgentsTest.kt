@@ -45,4 +45,16 @@ class CodingAgentsTest {
         assertTrue("@opencode\\cli\\postinstall.mjs" in opencode.postUpdateHintWindows.orEmpty())
         assertTrue("@opencode\\cli\\postinstall.mjs" in opencode.installHintWindows.orEmpty())
     }
+
+    @Test
+    fun `muse uses its PowerShell installer on native Windows and the shell one in WSL`() {
+        val muse = CodingAgents.byId("muse")!!
+
+        assertFalse(muse.unsupportedOnWindows)
+        assertEquals(muse.updateHint, muse.updateCommand(useWsl = true))
+        if (OsDetector.isWindows()) {
+            assertEquals("irm https://dev.meta.ai/install.ps1 | iex", muse.updateCommand(useWsl = false))
+            assertEquals(muse.installCommand(useWsl = false), muse.updateCommand(useWsl = false))
+        }
+    }
 }

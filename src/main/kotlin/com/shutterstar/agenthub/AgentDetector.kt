@@ -76,7 +76,11 @@ object AgentDetector {
     }
 
     private fun startProcess(argv: List<String>, extraEnvironment: Map<String, String>): Process =
-        ProcessBuilder(argv).redirectErrorStream(true).apply { environment().putAll(extraEnvironment) }.start()
+        ProcessBuilder(argv).redirectErrorStream(true).apply {
+            WindowsPath.refresh()
+            WindowsPath.applyTo(this)
+            environment().putAll(extraEnvironment)
+        }.start()
 
     /** The agents and companion tools a detection checks in this environment. */
     private fun detectableAgents(executionSettings: WslSupport.Settings): List<CodingAgent> =
@@ -279,6 +283,8 @@ object AgentDetector {
         var process: Process? = null
         return try {
             val builder = ProcessBuilder(*cmd).redirectErrorStream(true)
+            WindowsPath.refresh()
+            WindowsPath.applyTo(builder)
             builder.environment().putAll(environment)
             val running = builder.start().also { process = it }
             val output = java.util.concurrent.atomic.AtomicReference("")

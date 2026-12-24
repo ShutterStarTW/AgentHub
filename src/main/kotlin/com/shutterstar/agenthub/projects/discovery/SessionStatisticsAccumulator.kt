@@ -70,27 +70,8 @@ internal class SessionStatisticsAccumulator(private val agentId: String) {
                 grokTurnOpen = false
                 grokUsageEvents++
                 val usage = MetadataJsonParser.rawTopLevelField(update, "usage") ?: return
-                val numbers = MetadataJsonParser.topLevelLongFields(usage, GROK_TOKENS)
-                if (numbers.isEmpty()) return
+                val numbers = grokUsage(usage) ?: return
                 fun number(vararg keys: String): Long? = keys.firstNotNullOfOrNull { numbers[it]?.takeIf { n -> n >= 0 } }
-                val input = number("inputTokens", "input_tokens")
-                val cached = number("cachedReadTokens", "cacheReadInputTokens", "cache_read_input_tokens", "cached_input_tokens")
-                val written = number("cacheCreationTokens", "cachedWriteTokens", "cacheWriteInputTokens", "cache_creation_input_tokens")
-                val output = number("outputTokens", "output_tokens")
-                val normalized = buildMap {
-                    input?.let { put("input_tokens", if ("inputTokens" in numbers) (it - (cached ?: 0) - (written ?: 0)).coerceAtLeast(0) else it) }
-                    cached?.let { put("cache_read_input_tokens", it) }
-                    written?.let { put("cache_creation_input_tokens", it) }
-                    output?.let { put("output_tokens", it) }
-                    number("reasoningTokens", "reasoning_output_tokens")?.let { put("reasoning_output_tokens", it.coerceAtMost(output ?: 0)) }
-                    number("totalTokens", "total_tokens")?.let { put("total_tokens", it) }
-                }
-                addTokens(normalized, false, false)
-                number("modelCalls", "model_calls")?.let { increment("modelCalls", it) }
-                number("apiDurationMs", "api_duration_ms")?.let { increment("apiMillis", it) }
-                MetadataJsonParser.rawTopLevelField(usage, "modelUsage")?.let {
-                    MetadataJsonParser.objectEntries(it).orEmpty().forEach { (name, _) -> model(name) }
-                }
                 val flags = MetadataJsonParser.topLevelBooleanFields(usage, setOf("usageIsIncomplete", "usage_is_incomplete", "costIsPartial", "cost_is_partial"))
                 if (flags["usageIsIncomplete"] == true || flags["usage_is_incomplete"] == true) increment("incompleteUsageRecords", 1)
                 grokCostIncomplete = grokCostIncomplete || flags.values.any { it }
@@ -102,6 +83,37 @@ internal class SessionStatisticsAccumulator(private val agentId: String) {
                 ticks?.let { grokCostEvents++; increment("reportedCostTicks", it) }
             }
         }
+    }
+
+    /** The `session` totals of a Grok 2.x `usage.json`. */
+    fun grokSessionUsage(usage: String) {
+        grokUsage(usage)
+    }
+
+    /** Adds one Grok usage object; returns its numeric fields, or null when it has none. */
+    private fun grokUsage(usage: String): Map<String, Long>? {
+        val numbers = MetadataJsonParser.topLevelLongFields(usage, GROK_TOKENS)
+        if (numbers.isEmpty()) return null
+        fun number(vararg keys: String): Long? = keys.firstNotNullOfOrNull { numbers[it]?.takeIf { n -> n >= 0 } }
+        val input = number("inputTokens", "input_tokens")
+        val cached = number("cachedReadTokens", "cacheReadInputTokens", "cache_read_input_tokens", "cached_input_tokens")
+        val written = number("cacheCreationTokens", "cachedWriteTokens", "cacheWriteInputTokens", "cache_creation_input_tokens")
+        val output = number("outputTokens", "output_tokens")
+        val normalized = buildMap {
+            input?.let { put("input_tokens", if ("inputTokens" in numbers) (it - (cached ?: 0) - (written ?: 0)).coerceAtLeast(0) else it) }
+            cached?.let { put("cache_read_input_tokens", it) }
+            written?.let { put("cache_creation_input_tokens", it) }
+            output?.let { put("output_tokens", it) }
+            number("reasoningTokens", "reasoning_output_tokens")?.let { put("reasoning_output_tokens", it.coerceAtMost(output ?: 0)) }
+            number("totalTokens", "total_tokens")?.let { put("total_tokens", it) }
+        }
+        addTokens(normalized, false, false)
+        number("modelCalls", "model_calls")?.let { increment("modelCalls", it) }
+        number("apiDurationMs", "api_duration_ms")?.let { increment("apiMillis", it) }
+        MetadataJsonParser.rawTopLevelField(usage, "modelUsage")?.let {
+            MetadataJsonParser.objectEntries(it).orEmpty().forEach { (name, _) -> model(name) }
+        }
+        return numbers
     }
 
     fun timestamp(time: Instant) {

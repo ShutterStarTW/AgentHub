@@ -1,5 +1,8 @@
 package com.shutterstar.agenthub.environment.skills.discovery
 
+import com.shutterstar.agenthub.environment.mcp.discovery.McpConfigFileReader
+import com.shutterstar.agenthub.environment.mcp.discovery.CodexMcpConfigParser
+import com.shutterstar.agenthub.environment.discovery.AgentSettingsReader
 import com.shutterstar.agenthub.ScanBudget
 import com.shutterstar.agenthub.environment.discovery.EnvHomeDirectorySupport
 import com.shutterstar.agenthub.environment.skills.model.SkillScope
@@ -17,7 +20,8 @@ class GrokSkillProvider(
 
     override fun discoverGlobal(): List<SkillSourceRecord> {
         val budget = scanner.newBudget()
-        return discoverRoots(
+        val config = listOf(grokDirectory.resolve(CONFIG_FILE))
+        return (discoverRoots(
             roots = listOf(
                 grokDirectory.resolve(SKILLS_DIRECTORY),
                 grokDirectory.resolve(PLUGINS_DIRECTORY),
@@ -26,7 +30,9 @@ class GrokSkillProvider(
             ),
             scope = SkillScope.GLOBAL,
             budget = budget,
-        )
+        ) + discoverRoots(configuredPaths(config, "paths"), SkillScope.GLOBAL, budget = budget))
+            .distinctBy { it.path }
+            .withoutIgnored(config)
     }
 
     override fun discoverProject(project: DiscoveredProject): List<SkillSourceRecord> {
@@ -48,7 +54,23 @@ class GrokSkillProvider(
             projectName = project.name,
             budget = budget,
         )
-        return (nativeSkills + pluginSkills).distinctBy { it.path }
+        val config = listOf(grokDirectory.resolve(CONFIG_FILE), projectRoot.resolve(GROK_DIRECTORY).resolve(CONFIG_FILE))
+        val configured = discoverRoots(configuredPaths(config.drop(1), "paths"), SkillScope.PROJECT, project.name, budget)
+        return (nativeSkills + pluginSkills + configured).distinctBy { it.path }.withoutIgnored(config)
+    }
+
+    /** `[skills] paths` / `ignore`: absolute or `~` paths; a path may name a SKILL.md file. */
+    private fun configuredPaths(configs: List<Path>, key: String): List<Path> = configs.flatMap { config ->
+        val content = McpConfigFileReader.read(config) ?: return@flatMap emptyList()
+        runCatching {
+            CodexMcpConfigParser.parseValues(content)[listOf("skills", key)]?.let(CodexMcpConfigParser::parseStringArray)
+        }.getOrNull().orEmpty()
+            .mapNotNull { AgentSettingsReader.directory(it.removeSuffix("/SKILL.md").removeSuffix("\\SKILL.md"), homeDirectory) }
+    }
+
+    private fun List<SkillSourceRecord>.withoutIgnored(configs: List<Path>): List<SkillSourceRecord> {
+        val ignored = configuredPaths(configs, "ignore").map { it.toAbsolutePath().normalize() }
+        return filterNot { record -> ignored.any { Path.of(record.path).startsWith(it) } }
     }
 
     private fun discoverRoots(
@@ -77,6 +99,7 @@ class GrokSkillProvider(
         const val CURSOR_DIRECTORY = ".cursor"
         const val SKILLS_DIRECTORY = "skills"
         const val PLUGINS_DIRECTORY = "plugins"
+        const val CONFIG_FILE = "config.toml"
         val CLAUDE_SKILLS: Path = Path.of(CLAUDE_DIRECTORY, SKILLS_DIRECTORY)
         val CURSOR_SKILLS: Path = Path.of(CURSOR_DIRECTORY, SKILLS_DIRECTORY)
 

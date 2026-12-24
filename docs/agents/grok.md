@@ -6,8 +6,8 @@
 # Install with npm (macOS, Linux, and Windows)
 npm install -g @xai-official/grok
 
-# Update to the latest version
-npm update --quiet --no-fund -g @xai-official/grok
+# Update to the latest version (replaces the binary that runs, unlike npm update)
+grok update
 
 # Uninstall
 npm uninstall -g @xai-official/grok
@@ -28,6 +28,9 @@ npm uninstall -g @xai-official/grok
 
 ```shell
 grok update
+
+# From 1.x to Grok 2
+grok update --channel unified
 ```
 
 ## Usage

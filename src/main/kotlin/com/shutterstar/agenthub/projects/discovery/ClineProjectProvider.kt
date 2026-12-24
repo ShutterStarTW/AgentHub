@@ -1,6 +1,8 @@
 package com.shutterstar.agenthub.projects.discovery
 
 import com.shutterstar.agenthub.environment.discovery.EnvHomeDirectorySupport
+import com.shutterstar.agenthub.AgentRuntime
+import com.shutterstar.agenthub.environment.discovery.ClineHomeSupport
 import com.shutterstar.agenthub.projects.model.RawAgentProject
 import com.shutterstar.agenthub.projects.resolve.ProcessCommandRunner
 import java.io.IOException
@@ -27,8 +29,9 @@ class ClineProjectProvider(
     private val databaseReader: (Path) -> List<ClineSessionRecord> = ClineSqliteReader()::readSessions,
 ) : AgentProjectProvider {
     override val agentId: String = AGENT_ID
-
-    private val sessionsDirectory = dataDirectory.resolve(SESSIONS_DIRECTORY)
+    private val sessionsDirectory = overridden("CLINE_SESSION_DATA_DIR", dataDirectory)
+        ?: dataDirectory.resolve(SESSIONS_DIRECTORY)
+    private val databaseDirectory = overridden("CLINE_DB_DATA_DIR", dataDirectory)
 
     override fun isAvailable(): Boolean =
         databaseFiles().isNotEmpty() || Files.isDirectory(sessionsDirectory, LinkOption.NOFOLLOW_LINKS)
@@ -53,8 +56,9 @@ class ClineProjectProvider(
         return LocalSessionSupport.deduplicate(sessions)
     }
 
-    private fun databaseFiles(): List<Path> = DATABASE_PATHS
-        .map(dataDirectory::resolve)
+    private fun databaseFiles(): List<Path> = (
+        listOfNotNull(databaseDirectory?.resolve("sessions.db")) + DATABASE_PATHS.map(dataDirectory::resolve)
+        )
         .filter { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
         .distinct()
 
@@ -185,7 +189,15 @@ class ClineProjectProvider(
         private val TIME_FIELDS = setOf(STARTED_AT_FIELD, UPDATED_AT_FIELD, ENDED_AT_FIELD)
         private val LOG = Logger.getLogger(ClineProjectProvider::class.java.name)
 
-        private fun defaultDataDirectory(): Path = EnvHomeDirectorySupport.resolve("CLINE_DATA_DIR", ".cline/data")
+        /** An env override, honored only for the real default data directory (test isolation). */
+        private fun overridden(variable: String, dataDirectory: Path): Path? =
+            if (dataDirectory != defaultDataDirectory()) {
+                null
+            } else {
+                EnvHomeDirectorySupport.configuredDirectoryGuarded(variable, AgentRuntime.userHome())
+            }
+
+        private fun defaultDataDirectory(): Path = ClineHomeSupport.dataDirectory(AgentRuntime.userHome())
     }
 }
 

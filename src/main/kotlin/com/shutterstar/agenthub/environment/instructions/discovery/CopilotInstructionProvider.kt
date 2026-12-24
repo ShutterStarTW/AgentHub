@@ -9,6 +9,7 @@ import java.nio.file.Path
 
 class CopilotInstructionProvider(
     private val copilotDirectory: Path = defaultCopilotDirectory(),
+    private val extraDirectories: List<Path> = EnvHomeDirectorySupport.directoryList("COPILOT_CUSTOM_INSTRUCTIONS_DIRS"),
 ) : InstructionProvider {
     override val agentId: String = AGENT_ID
 
@@ -29,7 +30,13 @@ class CopilotInstructionProvider(
                 InstructionType.COPILOT_INSTRUCTION,
             )
         }
-        return listOfNotNull(mainInstruction) + modularInstructions
+        val extra = extraDirectories.flatMap { directory ->
+            InstructionFileSupport.scan(directory) { root, file -> isProjectInstruction(root, file) }
+                .mapNotNull { path ->
+                    InstructionFileSupport.source(path, InstructionScope.GLOBAL, agentId, instructionType(path))
+                }
+        }
+        return (listOfNotNull(mainInstruction) + modularInstructions + extra).distinctBy { it.path }
     }
 
     override fun discoverProject(project: DiscoveredProject): List<InstructionSource> {

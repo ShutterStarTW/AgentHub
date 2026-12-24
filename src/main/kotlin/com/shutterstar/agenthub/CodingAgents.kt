@@ -12,6 +12,8 @@ data class CodingAgent(
     val installHintWindows: String = "",
     /** Windows-specific uninstall command; falls back to [uninstallHint] if blank. */
     val uninstallHintWindows: String = "",
+    /** Windows-specific update command; falls back to [updateHint] if blank. */
+    val updateHintWindows: String = "",
     /**
      * PowerShell step appended after [updateHint] on Windows (native mode) when an update is run
      * from Settings. [updateHint] itself stays a plain `npm update ... <pkg>` command because its
@@ -31,6 +33,11 @@ data class CodingAgent(
      * skipped for it → `?`; an npm-managed copy is still checked through npm's own `outdated` report.
      */
     val selfUpdating: Boolean = false,
+    /**
+     * The npm/pip package can be newer than the binary that actually runs (Grok's npm launcher prefers an older
+     * copy in `~/.grok/bin`), so `<command> --version` is compared even for a package-manager install.
+     */
+    val versionFromBinary: Boolean = false,
     val provider: String = "",
     val url: String,
     val devUrl: String = "",
@@ -63,12 +70,18 @@ data class CodingAgent(
     val platformUpdateHint: String get() =
         updateCommand(WslSupport.isActive())
 
-    internal fun updateCommand(useWsl: Boolean): String =
-        if (OsDetector.isWindows() && !useWsl && postUpdateHintWindows.isNotBlank() && updateHint.isNotBlank()) {
-            "$updateHint; $postUpdateHintWindows"
+    internal fun updateCommand(useWsl: Boolean): String {
+        val base = baseUpdateCommand(useWsl)
+        return if (OsDetector.isWindows() && !useWsl && postUpdateHintWindows.isNotBlank() && base.isNotBlank()) {
+            "$base; $postUpdateHintWindows"
         } else {
-            updateHint
+            base
         }
+    }
+
+    /** [updateCommand] without the post step: the helper scripts read the package name from its last token. */
+    internal fun baseUpdateCommand(useWsl: Boolean): String =
+        if (OsDetector.isWindows() && !useWsl && updateHintWindows.isNotBlank()) updateHintWindows else updateHint
 
     val platformUninstallHint: String get() =
         uninstallCommand(WslSupport.isActive())
@@ -320,7 +333,8 @@ object CodingAgents {
             command = "forge",
             installHint = "npm install -g forgecode",
             updateHint = "npm update --quiet --no-fund -g forgecode",
-            versionSource = "npm:forgecode",
+            // npm lags behind the releases; an npm-managed copy is still judged by npm's own report.
+            versionSource = "github:tailcallhq/forgecode",
             uninstallHint = "npm uninstall -g forgecode",
             provider = "Antinomy",
             url = "https://forgecode.dev",
@@ -357,7 +371,10 @@ object CodingAgents {
             name = "Grok Build",
             command = "grok",
             installHint = "npm install -g @xai-official/grok",
-            updateHint = "npm update --quiet --no-fund -g @xai-official/grok",
+            // Not `npm update`: it leaves a stale ~/.grok/bin binary in charge; `grok update` replaces what runs.
+            updateHint = "grok update",
+            versionSource = "npm:@xai-official/grok",
+            versionFromBinary = true,
             uninstallHint = "npm uninstall -g @xai-official/grok",
             provider = "xAI",
             url = "https://x.ai/build",
@@ -420,6 +437,7 @@ object CodingAgents {
             command = "kiro-cli",
             installHint = "curl -fsSL https://cli.kiro.dev/install | bash",
             updateHint = "kiro-cli update",
+            versionSource = "json:https://prod.download.cli.kiro.dev/stable/latest/manifest.json",
             uninstallHint = "kiro-cli uninstall || rm -f ~/.local/bin/kiro-cli ~/.local/bin/kiro-cli-chat",
             installHintWindows = "irm 'https://cli.kiro.dev/install.ps1' | iex",
             uninstallHintWindows = "kiro-cli uninstall",
@@ -490,11 +508,12 @@ object CodingAgents {
             installHint = "curl -fsSL https://dev.meta.ai/install.sh | bash",
             updateHint = "curl -fsSL https://dev.meta.ai/install.sh | bash",
             uninstallHint = "rm -f ~/.local/bin/muse ~/.local/bin/muse-bin-*",
-            installHintWindows = "wsl bash -c \"curl -fsSL https://dev.meta.ai/install.sh | bash\"",
-            uninstallHintWindows = "wsl bash -c \"rm -f ~/.local/bin/muse ~/.local/bin/muse-bin-*\"",
+            installHintWindows = "irm https://dev.meta.ai/install.ps1 | iex",
+            // No update subcommand: re-running the installer updates.
+            updateHintWindows = "irm https://dev.meta.ai/install.ps1 | iex",
+            uninstallHintWindows = "Remove-Item -Recurse -Force \"\$env:LOCALAPPDATA\\Programs\\muse\" -ErrorAction SilentlyContinue",
             provider = "Meta",
             url = "https://dev.meta.ai/products/muse-code",
-            unsupportedOnWindows = true, // installer hard-fails on native Windows; WSL2-only
         ),
         CodingAgent(
             id = "omp",

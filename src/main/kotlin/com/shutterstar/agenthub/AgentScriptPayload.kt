@@ -6,5 +6,5 @@ internal fun encodeAgentScriptField(value: String): String =
         .replace("\r", "%0D").replace("\n", "%0A")
 
 internal fun agentScriptPayload(agent: CodingAgent): String =
-    listOf(agent.id, agent.name, agent.command, agent.versionArgs, agent.updateHint, agent.platformInstallHint)
+    listOf(agent.id, agent.name, agent.command, agent.versionArgs, agent.baseUpdateCommand(WslSupport.isActive()), agent.platformInstallHint)
         .joinToString("|", transform = ::encodeAgentScriptField)

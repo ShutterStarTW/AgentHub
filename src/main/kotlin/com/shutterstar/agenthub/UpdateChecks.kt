@@ -18,12 +18,12 @@ import java.util.concurrent.Executors
  * was installed on this machine (npm, native installer, brew, ...).
  */
 data class VersionSource(val kind: Kind, val id: String) {
-    enum class Kind(val prefix: String) { NPM("npm"), PYPI("pypi"), GITHUB("github") }
+    enum class Kind(val prefix: String) { NPM("npm"), PYPI("pypi"), GITHUB("github"), JSON("json") }
 
     companion object {
         private val WHITESPACE = "\\s+".toRegex()
 
-        /** `npm:@scope/pkg`, `pypi:pkg` or `github:owner/repo`; null when malformed. */
+        /** `npm:@scope/pkg`, `pypi:pkg`, `github:owner/repo` or `json:<url with a "version" field>`; null when malformed. */
         fun parse(spec: String): VersionSource? {
             val idx = spec.indexOf(':')
             if (idx <= 0) return null
@@ -103,6 +103,7 @@ class HttpLatestVersionFetcher(private val timeout: Duration = Duration.ofSecond
                 get("https://pypi.org/pypi/${source.id}/json")?.let { firstString(it, "version") }
             VersionSource.Kind.GITHUB ->
                 get("https://api.github.com/repos/${source.id}/releases/latest")?.let { firstString(it, "tag_name") }
+            VersionSource.Kind.JSON -> get(source.id)?.let { firstString(it, "version") }
         }
     } catch (_: Exception) {
         null
@@ -191,7 +192,7 @@ class UpdateChecker(
                         if (collectInstalledVersions) firstLine(runCommand("${agent.command} ${agent.versionArgs}".trim())) else null
                     when {
                         source == null -> AgentUpdateInfo(agent.id, UpdateStatus.UNKNOWN, versionOnRequest())
-                        source.kind == VersionSource.Kind.NPM && source.id in npmInstalled -> AgentUpdateInfo(
+                        source.kind == VersionSource.Kind.NPM && source.id in npmInstalled && !agent.versionFromBinary -> AgentUpdateInfo(
                             agent.id,
                             if (npmOutdated == null) UpdateStatus.UNKNOWN else if (source.id in npmOutdated) UpdateStatus.OUTDATED else UpdateStatus.CURRENT,
                             npmInstalledVersions[source.id],

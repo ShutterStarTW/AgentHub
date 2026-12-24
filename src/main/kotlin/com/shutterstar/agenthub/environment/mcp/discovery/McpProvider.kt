@@ -25,4 +25,5 @@ data class RawMcpServer(
     val projectName: String? = null,
     val environmentFile: String? = null,
     val privateConfigurationFingerprint: String? = null,
+    val disabled: Boolean = false,
 )

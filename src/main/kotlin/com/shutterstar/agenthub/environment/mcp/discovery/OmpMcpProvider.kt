@@ -30,13 +30,15 @@ class OmpMcpProvider(
 
     private fun discoverConfig(configPath: Path, scope: McpScope, projectName: String? = null): List<RawMcpServer> {
         val root = McpConfigRootReader.read(configPath, "Oh My Pi", LOG) ?: return emptyList()
+        val disabled = (root.fields["disabledServers"] as? JsonArray)?.values
+            ?.mapNotNullTo(hashSetOf()) { (it as? JsonString)?.value }.orEmpty()
         return JsonMcpServerSupport.parseServers(
             agentId = agentId,
             container = root.fields[MCP_SERVERS_FIELD],
             configPath = configPath,
             scope = scope,
             projectName = projectName,
-        )
+        ).map { if (it.name in disabled) it.copy(disabled = true) else it }
     }
 
     private companion object {

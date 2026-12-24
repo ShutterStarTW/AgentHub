@@ -14,7 +14,7 @@ class HermesSkillSyncTarget(
 ) : SkillSyncTarget {
     override val agentId: String = "hermes"
 
-    override fun globalSkillDirectory(): Path = HermesHomeSupport.homeDirectory(userHome, windowsRuntime).resolve("skills")
+    override fun globalSkillDirectory(): Path = HermesHomeSupport.activeDirectory(userHome, windowsRuntime).resolve("skills")
 
     override fun projectSkillDirectory(project: DiscoveredProject): Path? =
         ProjectPathResolver.resolveExistingRoot(project)?.resolve(".hermes")?.resolve("skills")

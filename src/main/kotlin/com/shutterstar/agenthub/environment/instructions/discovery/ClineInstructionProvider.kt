@@ -1,5 +1,7 @@
 package com.shutterstar.agenthub.environment.instructions.discovery
 
+import com.shutterstar.agenthub.environment.discovery.EnvHomeDirectorySupport
+import com.shutterstar.agenthub.environment.discovery.ClineHomeSupport
 import com.shutterstar.agenthub.environment.instructions.model.InstructionScope
 import com.shutterstar.agenthub.environment.instructions.model.InstructionSource
 import com.shutterstar.agenthub.environment.instructions.model.InstructionType
@@ -22,10 +24,10 @@ class ClineInstructionProvider(
             InstructionType.AGENTS_MD,
         ),
     ) + listOf(
-        homeDirectory.resolve(".cline/rules"),
+        ClineHomeSupport.directory(homeDirectory).resolve("rules"),
         homeDirectory.resolve("Documents/Cline/Rules"),
         homeDirectory.resolve("Cline/Rules"),
-    ).flatMap { root -> discoverRules(root, InstructionScope.GLOBAL) }
+    ).plus(oneDriveRules()).distinct().flatMap { root -> discoverRules(root, InstructionScope.GLOBAL) }
 
     override fun discoverProject(project: DiscoveredProject): List<InstructionSource> {
         val root = InstructionFileSupport.projectRoot(project) ?: return emptyList()
@@ -39,6 +41,11 @@ class ClineInstructionProvider(
                 InstructionFileSupport.source(path, InstructionScope.PROJECT, agentId, type, project.name)
             }
     }
+
+    /** Windows: `Documents` may be redirected into OneDrive. */
+    private fun oneDriveRules(): List<Path> = listOf("OneDrive", "OneDriveConsumer", "OneDriveCommercial")
+        .mapNotNull { EnvHomeDirectorySupport.configuredDirectoryGuarded(it, homeDirectory) }
+        .map { it.resolve("Documents/Cline/Rules") }
 
     private fun discoverRules(root: Path, scope: InstructionScope): List<InstructionSource> =
         InstructionFileSupport.scan(root) { _, file -> file.extension.lowercase() in RULE_EXTENSIONS }

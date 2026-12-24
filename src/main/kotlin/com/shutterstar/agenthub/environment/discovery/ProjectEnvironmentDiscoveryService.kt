@@ -78,6 +78,7 @@ class ProjectEnvironmentDiscoveryService(
                 (global.skills + skillRecords).filter { record ->
                     record.shared || record.agentId == null || record.agentId in agentIds
                 },
+                project,
             ),
             mcpServers = mcpDiscovery.normalize(
                 (global.mcpServers + mcpRecords).filter { it.agentId in agentIds },

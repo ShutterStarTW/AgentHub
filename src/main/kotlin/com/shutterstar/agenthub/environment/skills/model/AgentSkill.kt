@@ -8,4 +8,6 @@ data class AgentSkill(
     val sources: List<SkillSource>,
     val compatibleAgents: Set<String>,
     val consistency: SkillConsistency,
+    /** Compatible agents whose own settings switch this skill off. */
+    val disabledAgents: Set<String> = emptySet(),
 )

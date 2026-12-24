@@ -48,7 +48,7 @@ class AntigravitySkillProvider(
             )
         }
         val pluginSkills = discoverPluginSkills(globalPluginRoots(), SkillScope.GLOBAL, projectName = null, budget = budget)
-        return (directSkills + builtinSkills + pluginSkills).distinctBy { it.path }
+        return latestVersions((directSkills + builtinSkills + pluginSkills).distinctBy { it.path })
     }
 
     override fun discoverProject(project: DiscoveredProject): List<SkillSourceRecord> {
@@ -82,7 +82,28 @@ class AntigravitySkillProvider(
             projectName = project.name,
             budget = budget,
         )
-        return (directProjectSkills + nestedProjectSkills + pluginSkills).distinctBy { it.path }
+        return latestVersions((directProjectSkills + nestedProjectSkills + pluginSkills).distinctBy { it.path })
+    }
+
+    /** `<package>/<version>/SKILL.md`: Antigravity loads one version, the highest SemVer (channels are not read). */
+    private fun latestVersions(records: List<SkillSourceRecord>): List<SkillSourceRecord> {
+        val older = records
+            .mapNotNull { record ->
+                val path = Path.of(record.path)
+                val version = VERSION.matchEntire(path.fileName.toString()) ?: return@mapNotNull null
+                Triple(path.parent, version.groupValues.drop(1).map { it.toLongOrNull() ?: 0L }, record)
+            }
+            .groupBy { it.first }
+            .values
+            .flatMap { versions ->
+                versions.sortedWith(
+                    compareByDescending<Triple<Path, List<Long>, SkillSourceRecord>> { it.second[0] }
+                        .thenByDescending { it.second[1] }
+                        .thenByDescending { it.second[2] },
+                ).drop(1)
+            }
+            .mapTo(hashSetOf()) { it.third.path }
+        return records.filterNot { it.path in older }
     }
 
     private fun discoverPluginSkills(
@@ -190,6 +211,7 @@ class AntigravitySkillProvider(
         const val SKILLS_DIRECTORY = "skills"
         const val PLUGINS_DIRECTORY = "plugins"
         const val MAX_PLUGIN_ENTRIES = 128
+        val VERSION = Regex("v?(\\d+)\\.(\\d+)\\.(\\d+)")
         val PLUGIN_MANIFESTS = listOf(".antigravity-plugin/plugin.json", "plugin.json", ".claude-plugin/plugin.json")
 
         val PROJECT_OWNER_DIRECTORIES = listOf(

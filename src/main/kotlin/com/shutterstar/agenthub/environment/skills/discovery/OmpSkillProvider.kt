@@ -10,7 +10,7 @@ import com.shutterstar.agenthub.AgentRuntime
 /**
  * Oh My Pi skills (docs: `skills.md`): `skills/<name>/SKILL.md` one level under the native agent directory
  * (`~/.omp/agent`, profile- and `PI_CODING_AGENT_DIR`-aware), the auto-learned `managed-skills`, and per project the
- * `.omp/skills` plus the foreign project roots `.claude/skills` and `.codex/skills`, which OMP loads by default.
+ * `.omp/skills` plus the foreign project roots `.claude/skills`, `.codex/skills` and `.opencode/skills`, which OMP loads by default.
  * The shared `.agents/skills` root is the `SharedSkillProvider`'s. Foreign *user-level* roots are opt-in in OMP and not read;
  * skillshare/plugin packages and `skills.customDirectories` are not modelled. OMP does not descend into nested groups
  * below `skills/<name>`; this scanner may list them.
@@ -40,7 +40,7 @@ class OmpSkillProvider(
     override fun discoverProject(project: DiscoveredProject): List<SkillSourceRecord> {
         val projectRoot = ProjectPathResolver.resolveExistingRoot(project) ?: return emptyList()
         val budget = scanner.newBudget()
-        return listOf(OMP_DIRECTORY, CLAUDE_DIRECTORY, CODEX_DIRECTORY).flatMap { ownerDirectory ->
+        return listOf(OMP_DIRECTORY, CLAUDE_DIRECTORY, CODEX_DIRECTORY, OPENCODE_DIRECTORY).flatMap { ownerDirectory ->
             scanner.discoverNestedProjectSkills(
                 projectRoot = projectRoot,
                 ownerDirectoryName = ownerDirectory,
@@ -58,6 +58,7 @@ class OmpSkillProvider(
         const val OMP_DIRECTORY = ".omp"
         const val CLAUDE_DIRECTORY = ".claude"
         const val CODEX_DIRECTORY = ".codex"
+        const val OPENCODE_DIRECTORY = ".opencode"
         const val SKILLS_DIRECTORY = "skills"
         const val MANAGED_SKILLS_DIRECTORY = "managed-skills"
     }

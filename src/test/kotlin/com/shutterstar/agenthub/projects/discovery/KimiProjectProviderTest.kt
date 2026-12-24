@@ -47,6 +47,21 @@ class KimiProjectProviderTest {
     private fun turn(input: String, type: String = "turn_begin") = """{"type":"$type","time":1790000000,"userInput":${json(input)}}"""
 
     @Test
+    fun `should count prompts of the current journal format typed by the user`() {
+        fun prompt(type: String, text: String, origin: String = "user") =
+            """{"type":"$type","agentId":"main","input":[{"type":"text","text":${json(text)}}],"origin":{"kind":"$origin"}}"""
+        session(
+            "wd_app_0123456789ab", "s-new", data.resolve("work/app").toString(),
+            wire = listOf(prompt("turn.prompt", "Fix the build"), prompt("turn.prompt", "injected", "system"), prompt("turn.steer", "Add a test")),
+        )
+
+        val found = KimiProjectProvider(data).discover().single()
+
+        assertEquals("2", found.metadata[UserMessageTally.MESSAGE_COUNT_KEY])
+        assertEquals("Fix the build", found.metadata[UserMessageTally.FIRST_MESSAGE_KEY])
+    }
+
+    @Test
     fun `should read the session state and count the typed user turns of the main agent`() {
         val project = data.resolve("work/app").toString()
         session(

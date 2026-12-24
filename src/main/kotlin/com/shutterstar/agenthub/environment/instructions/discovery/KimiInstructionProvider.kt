@@ -1,5 +1,6 @@
 package com.shutterstar.agenthub.environment.instructions.discovery
 
+import java.nio.file.Files
 import com.shutterstar.agenthub.environment.discovery.EnvHomeDirectorySupport
 import com.shutterstar.agenthub.environment.instructions.model.InstructionScope
 import com.shutterstar.agenthub.environment.instructions.model.InstructionSource
@@ -24,6 +25,10 @@ class KimiInstructionProvider(
     override fun discoverGlobal(): List<InstructionSource> = listOfNotNull(
         InstructionFileSupport.source(dataDirectory.resolve(AGENTS_FILE), InstructionScope.GLOBAL, agentId, InstructionType.AGENTS_MD),
         InstructionFileSupport.source(genericGlobalFile, InstructionScope.GLOBAL, agentId, InstructionType.AGENTS_MD),
+        // Kimi also accepts the lower-case name; a case-insensitive file system has already matched it above.
+        InstructionFileSupport.source(
+            genericGlobalFile.resolveSibling("agents.md"), InstructionScope.GLOBAL, agentId, InstructionType.AGENTS_MD,
+        ).takeUnless { Files.exists(genericGlobalFile) },
         InstructionFileSupport.source(dataDirectory.resolve(SYSTEM_FILE), InstructionScope.GLOBAL, agentId, InstructionType.AGENT_SPECIFIC),
     )
 
@@ -32,7 +37,7 @@ class KimiInstructionProvider(
         return InstructionFileSupport.scan(projectRoot) { _, file ->
             val name = file.fileName.toString()
             val parent = file.parent?.fileName?.toString().orEmpty()
-            name == AGENTS_FILE && (!parent.startsWith(".") || parent == DATA_DIRECTORY)
+            name.equals(AGENTS_FILE, ignoreCase = true) && (!parent.startsWith(".") || parent == DATA_DIRECTORY)
         }.mapNotNull { file ->
             InstructionFileSupport.source(file, InstructionScope.PROJECT, agentId, InstructionType.AGENTS_MD, project.name)
         }

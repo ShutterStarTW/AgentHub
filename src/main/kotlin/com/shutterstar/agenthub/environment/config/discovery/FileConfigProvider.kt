@@ -25,7 +25,10 @@ abstract class FileConfigProvider(
     private val globalPaths: List<Path>,
     private val projectPaths: List<String>,
 ) : ConfigProvider {
-    override fun discoverGlobal(): List<AgentConfigSource> = globalPaths.distinct().mapNotNull {
+    /** Global files that exist only as a directory listing; read on every discovery. */
+    protected open fun listedGlobalPaths(): List<Path> = emptyList()
+
+    override fun discoverGlobal(): List<AgentConfigSource> = (globalPaths + listedGlobalPaths()).distinct().mapNotNull {
         inventory(it, ConfigScope.GLOBAL, null)
     }
 

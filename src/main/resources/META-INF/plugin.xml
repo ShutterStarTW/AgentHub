@@ -117,7 +117,7 @@
             <li><a href="https://vinhnx.github.io/">VT Code</a> &mdash; vinhnx</li>
         </ul>
 
-        <p><i>Command Code, LeanCTL and Muse Code are hidden on Windows (no native Windows build, or a launch command that collides with a built-in Windows command). CodeRabbit CLI (companion tool) is hidden on Windows for the same reason (Windows support not released yet).</i></p>
+        <p><i>Command Code and LeanCTL are hidden on Windows (no native Windows build, or a launch command that collides with a built-in Windows command). CodeRabbit CLI (companion tool) is hidden on Windows for the same reason (Windows support not released yet).</i></p>
 
         <p><b>Companion tools</b> &mdash; optional CLI utilities that work alongside the agents (off by default):</p>
         <ul>
@@ -137,6 +137,19 @@
         </ul>
     ]]></description>
     <change-notes><![CDATA[
+        <p><b>1.3.13</b></p>
+        <ul>
+            <li><b>Grok Build 2.x</b> sessions are listed next to 1.x sessions. Resuming one with a 1.x <code>grok</code> shows the commands that upgrade it.</li>
+            <li><b>Grok Build</b> is updated with <code>grok update</code>, and the update check compares the version that actually runs. <code>npm update</code> left an older copy in <code>~/.grok/bin</code> in charge.</li>
+            <li>A newer <b>Kiro CLI</b> is now reported; its status was always unknown. A <b>ForgeCode</b> copy not installed with npm is checked against the GitHub releases.</li>
+            <li><b>Claude Code plugins</b>: their skills and MCP servers are listed.</li>
+            <li>Skills and MCP servers switched off in an agent's own settings are marked, and the Skills tab has a <b>Disabled</b> filter.</li>
+            <li><b>Muse Code</b> installs, updates and uninstalls natively on Windows.</li>
+            <li>A CLI installed while the IDE is running is found and started on Windows without restarting the IDE.</li>
+            <li>Script installers no longer fail on Windows when the IDE was started from PowerShell 7.</li>
+            <li><b>Kimi Code</b> sessions written by current versions show their first message and message count again.</li>
+            <li>More configured locations are followed: moved session stores, extra skill and instruction folders, and extensions of Cline, Codex, Copilot, Kilo, MiMo, Oh My Pi, OpenCode, Pi, Qwen, Mistral Vibe, Hermes and OpenClaw.</li>
+        </ul>
         <p><b>1.3.12</b></p>
         <ul>
             <li>Reading the Antigravity limits no longer flashes a terminal window on Windows.</li>

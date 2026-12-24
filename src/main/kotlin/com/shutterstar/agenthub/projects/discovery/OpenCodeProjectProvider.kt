@@ -92,7 +92,18 @@ open class OpenCodeFamilyProjectProvider(
         return LocalSessionSupport.deduplicate(sessions)
     }
 
-    private fun databaseFiles(): List<Path> {
+    /** `OPENCODE_DB` / `KILO_DB` / `MIMOCODE_DB`: an absolute file, or a name below the data directory. */
+    private fun configuredDatabase(): Path? {
+        if (dataDirectory != defaultDataDirectory(flavor)) return null
+        val value = EnvHomeDirectorySupport.guardedValue("${flavor.appName.uppercase()}_DB", AgentRuntime.userHome())
+        return value?.takeUnless { it == ":memory:" }
+            ?.let { runCatching { dataDirectory.resolve(it) }.getOrNull() }
+            ?.takeIf { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
+    }
+
+    private fun databaseFiles(): List<Path> = (listOfNotNull(configuredDatabase()) + defaultDatabaseFiles()).distinct()
+
+    private fun defaultDatabaseFiles(): List<Path> {
         if (!Files.isDirectory(dataDirectory, LinkOption.NOFOLLOW_LINKS)) return emptyList()
         return runCatching {
             Files.list(dataDirectory).use { files ->

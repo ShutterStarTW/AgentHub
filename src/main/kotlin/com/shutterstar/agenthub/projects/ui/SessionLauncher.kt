@@ -42,6 +42,9 @@ internal class SessionLauncher(
             // Blocking `--help` probe of the installed CLI — decides which optional flags to pass.
             val command = NativeResumeCommands.command(session.agentId, session.nativeResumeId) { AgentDetector.shellOutput(it, executionSettings = snapshot.settings) }
                 ?: return@executeOnPooledThread
+            val versionMismatch = NativeResumeCommands.versionMismatch(session.agentId, session.sourcePath) {
+                AgentDetector.shellOutput("grok --version", executionSettings = snapshot.settings)
+            }
             val workingDirectory = com.shutterstar.agenthub.projects.launch.SessionLaunchDirectory.resolve(session.projectPath)
             val holder = session.nativeResumeId?.let { RunningSessionProbe.find(session.agentId, it) }
             ApplicationManager.getApplication().invokeLater({
@@ -54,6 +57,10 @@ internal class SessionLauncher(
                         "The session file is no longer available. Refresh the project index.",
                         NotificationType.WARNING,
                     )
+                    return@invokeLater
+                }
+                if (versionMismatch != null) {
+                    DetectionResultsWatcher.showNotification(project, "Resume session", versionMismatch, NotificationType.WARNING)
                     return@invokeLater
                 }
                 if (workingDirectory == null) {

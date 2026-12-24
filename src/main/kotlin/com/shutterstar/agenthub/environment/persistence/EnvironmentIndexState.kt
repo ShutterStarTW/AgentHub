@@ -49,6 +49,7 @@ data class EnvironmentIndexSkillState(
     var consistency: String = "",
     var compatibleAgents: MutableList<String> = mutableListOf(),
     var sources: MutableList<EnvironmentIndexSkillSourceState> = mutableListOf(),
+    var disabledAgents: MutableList<String> = mutableListOf(),
 ) {
     fun deepCopy(): EnvironmentIndexSkillState = EnvironmentIndexSkillState(
         identityId = identityId,
@@ -57,6 +58,7 @@ data class EnvironmentIndexSkillState(
         scope = scope,
         consistency = consistency,
         compatibleAgents = ArrayList(compatibleAgents),
+        disabledAgents = ArrayList(disabledAgents),
         sources = sources.mapTo(ArrayList(sources.size)) { it.copy() },
     )
 }
@@ -98,6 +100,7 @@ data class EnvironmentIndexMcpSourceState(
     var configPath: String = "",
     var sourceName: String = "",
     var projectName: String? = null,
+    var disabled: Boolean = false,
 )
 
 data class EnvironmentIndexInstructionState(

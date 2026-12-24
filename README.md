@@ -243,7 +243,7 @@ Air is separate from JetBrains AI Assistant and does not replace it.
 | [Qwen Code](https://qwen.ai/qwencode)                                          | `qwen`       | Alibaba     | `npm install -g @qwen-code/qwen-code@latest`                                    |
 | [VT Code](https://vinhnx.github.io/)                                           | `vtcode`     | vinhnx      | `npm install -g @vinhnx/vtcode --registry=https://npm.pkg.github.com`           |
 
-> **Note:** Command Code, LeanCTL, and Muse Code are hidden on Windows (they have no native Windows build, or their launch command collides with a built-in Windows command).
+> **Note:** Command Code and LeanCTL are hidden on Windows (they have no native Windows build, or their launch command collides with a built-in Windows command).
 
 ## Companion Tools
 
@@ -295,7 +295,7 @@ In WSL mode:
 - Detection uses the distro's own `command -v` and ignores Windows binaries exposed through WSL
   interop, so an agent installed only on the Windows side is reported as not installed in the distro.
 - A few agents that are hidden on native Windows because they have no native Windows build
-  (LeanCTL, Muse Code, Command Code) become available, since they run as Linux
+  (LeanCTL, Command Code) become available, since they run as Linux
   binaries inside the distro.
 - If `pip` or `npm` is missing in the distro, install and update commands print a hint
   (e.g. `sudo apt install python3-pip`) instead of failing silently.

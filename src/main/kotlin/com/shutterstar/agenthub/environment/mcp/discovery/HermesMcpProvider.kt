@@ -18,7 +18,7 @@ class HermesMcpProvider(
     windowsRuntime: Boolean = AgentRuntime.isWindowsRuntime(),
 ) : McpProvider {
     override val agentId: String = AGENT_ID
-    private val configPath = HermesHomeSupport.homeDirectory(homeDirectory, windowsRuntime).resolve(CONFIG_FILE)
+    private val configPath = HermesHomeSupport.activeDirectory(homeDirectory, windowsRuntime).resolve(CONFIG_FILE)
 
     override fun discoverGlobal(): List<RawMcpServer> {
         val content = McpConfigFileReader.read(configPath)

@@ -88,6 +88,7 @@ object EnvironmentIndexStateMapper {
         scope = skill.scope.name,
         consistency = skill.consistency.name,
         compatibleAgents = skill.compatibleAgents.toMutableList(),
+        disabledAgents = skill.disabledAgents.toMutableList(),
         sources = skill.sources.map { source ->
             EnvironmentIndexSkillSourceState(
                 agentId = source.agentId,
@@ -116,6 +117,7 @@ object EnvironmentIndexStateMapper {
                 configPath = source.configPath,
                 sourceName = source.sourceName,
                 projectName = source.projectName,
+                disabled = source.disabled,
             )
         }.toMutableList(),
     )
@@ -163,6 +165,7 @@ object EnvironmentIndexStateMapper {
             sources = skill.sources.mapNotNull(::decodeSkillSource),
             compatibleAgents = skill.compatibleAgents.toSet(),
             consistency = consistency,
+            disabledAgents = skill.disabledAgents.toSet(),
         )
     }
 
@@ -211,6 +214,7 @@ object EnvironmentIndexStateMapper {
             configPath = source.configPath,
             sourceName = source.sourceName,
             projectName = source.projectName,
+            disabled = source.disabled,
         )
     }
 

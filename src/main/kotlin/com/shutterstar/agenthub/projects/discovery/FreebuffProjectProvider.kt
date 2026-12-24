@@ -65,9 +65,15 @@ class FreebuffProjectProvider(
             startedAt = chatStart(chatId),
             updatedAt = LocalSessionSupport.modifiedAt(messages),
             sourcePath = chatDirectory.toAbsolutePath().normalize().toString(),
-            metadata = tally.metadata(),
+            metadata = tally.metadata() + listOfNotNull(chatTitle(chatDirectory)?.let { TITLE_FIELD to it }),
         )
     }
+
+    /** The generated title Freebuff keeps in `chat-title.txt`. */
+    private fun chatTitle(chatDirectory: Path): String? = chatDirectory.resolve(TITLE_FILE)
+        .takeIf { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
+        ?.let { LocalSessionSupport.readBoundedText(it, MAX_TITLE_CHARACTERS) }
+        ?.let { MessageContentExtractor.titleText(it) }
 
     /** The first `"projectRoot"` string of the run state; it is the first key of `sessionState.fileContext`. */
     private fun projectRoot(runState: Path): String? {
@@ -115,6 +121,9 @@ class FreebuffProjectProvider(
         private const val PROJECTS_DIRECTORY = "projects"
         private const val CHATS_DIRECTORY = "chats"
         private const val MESSAGES_FILE = "chat-messages.json"
+        private const val TITLE_FILE = "chat-title.txt"
+        private const val TITLE_FIELD = "title"
+        private const val MAX_TITLE_CHARACTERS = 4 * 1024
         private const val META_FILE = "chat-meta.json"
         private const val RUN_STATE_FILE = "run-state.json"
         private const val MAX_SCAN_ENTRIES = 50_000

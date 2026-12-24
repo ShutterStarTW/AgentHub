@@ -89,6 +89,15 @@ internal object EnvHomeDirectorySupport {
         return configuredValue?.trim()?.takeIf(String::isNotEmpty)
     }
 
+    /** The comma-separated directories of an env var; none in WSL mode, where the IDE's environment does not apply. */
+    fun directoryList(envVar: String, configuredValue: String? = System.getenv(envVar)): List<Path> {
+        if (AgentRuntime.isWsl()) return emptyList()
+        return configuredValue?.split(',').orEmpty()
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .mapNotNull(::configuredPath)
+    }
+
     /**
      * Resolves an XDG-style config root: `$<envVar>/<appName>` when the env var is set, else
      * `<homeDirectory>/<defaultBaseDirName>/<appName>` (e.g. `~/.config/<appName>` for

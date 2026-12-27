@@ -34,6 +34,8 @@ Agent CLI commands:
 | Oh My Pi | `omp usage --json --redact` |
 | OpenClaw | `openclaw status --usage --json` (takes about a minute; its row updates when it finishes) |
 
+Kiro CLI saves a session for every run of its command, so AgentHub gives it a separate `KIRO_HOME` under `~/.agenthub` and removes what is written there. The sign-in is the same.
+
 Provider APIs are used for Claude Code, Codex CLI, GitHub Copilot CLI, Cursor CLI and Grok Build, when the commands above are unavailable or give no limits. If Cursor or Grok is signed out or its token expired, the row offers a **Sign in** button that starts the CLI's login.
 
 ## Live quotas

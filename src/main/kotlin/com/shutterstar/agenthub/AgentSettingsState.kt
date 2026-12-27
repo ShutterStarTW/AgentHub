@@ -34,6 +34,7 @@ class AgentSettingsState : PersistentStateComponent<AgentSettingsState.State> {
         var usageOnlyWithLimits: Boolean = true,
         /** The answer to the one-time offer to delete the `/usage` sessions of older versions: "", "allowed" or "declined". */
         var usageProbeCleanup: String = "",
+        var kiroProbeCleanupDone: Boolean = false,
         var defaultsApplied: Boolean = false,
         var activeCompanionIds: MutableList<String> = mutableListOf(),
         var useWsl: Boolean = false,
@@ -307,6 +308,12 @@ class AgentSettingsState : PersistentStateComponent<AgentSettingsState.State> {
 
     fun setUsageOnlyWithLimits(value: Boolean) {
         state.usageOnlyWithLimits = value
+    }
+
+    val kiroProbeCleanupDone: Boolean get() = state.kiroProbeCleanupDone
+
+    fun markKiroProbeCleanupDone() {
+        state.kiroProbeCleanupDone = true
     }
 
     val usageProbeCleanup: String get() = state.usageProbeCleanup

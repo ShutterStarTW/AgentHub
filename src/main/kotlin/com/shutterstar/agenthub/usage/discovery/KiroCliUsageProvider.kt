@@ -1,12 +1,16 @@
 package com.shutterstar.agenthub.usage.discovery
 
 import com.shutterstar.agenthub.AgentRuntime
+import com.shutterstar.agenthub.storage.AgentHubHome
 import com.shutterstar.agenthub.usage.model.AgentUsageSnapshot
 import com.shutterstar.agenthub.usage.model.UsageSourceCatalog
 import com.shutterstar.agenthub.usage.model.UsageSourceKind
 import com.shutterstar.agenthub.usage.model.UsageStatus
 import com.shutterstar.agenthub.usage.model.UsageWindow
 import com.shutterstar.agenthub.usage.model.UsageWindowKind
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -20,10 +24,16 @@ import java.util.Locale
  * Verified only on native Windows (2.20.1). Since 2.13 the command may be sent to the model when stdin is
  * a pipe, which would spend credits, so the provider is available only where it was verified: not on
  * macOS, Linux or in WSL mode.
+ *
+ * Every run saves an empty session and Kiro has no flag against it, so the probe gets its own `KIRO_HOME`
+ * (the sign-in is stored outside of it) and the sessions written there are removed.
  */
 internal class KiroCliUsageProvider(
-    private val runCommand: (String) -> String = { HeadlessCommandSupport.runCommand(it, timeoutSeconds = 30) },
+    private val runCommand: (String, Map<String, String>) -> String = { command, environment ->
+        HeadlessCommandSupport.runCommand(command, timeoutSeconds = 30, environment = environment)
+    },
     private val verifiedPlatform: () -> Boolean = AgentRuntime::isWindowsRuntime,
+    private val probeHome: Path? = AgentHubHome.resolvePath()?.resolve("kiro-usage-home"),
 ) : AgentUsageProvider {
     override val agentId: String = AGENT_ID
     override val sourceKind: UsageSourceKind = UsageSourceKind.HEADLESS_COMMAND
@@ -32,9 +42,22 @@ internal class KiroCliUsageProvider(
     override fun isAvailable(): Boolean = verifiedPlatform()
 
     override fun discover(now: Instant): AgentUsageSnapshot? {
-        val output = HeadlessCommandSupport.cleanOutput(runCommand(COMMAND))
+        // Without its own home every refresh would add a session to the user's Kiro history.
+        val home = probeHome ?: return null
+        val output = HeadlessCommandSupport.cleanOutput(runCommand(COMMAND, mapOf("KIRO_HOME" to home.toString())))
+        deleteProbeSessions(home)
         if (output.isBlank()) return null
         return parseUsageOutput(output, now)
+    }
+
+    private fun deleteProbeSessions(home: Path) {
+        val sessions = home.resolve("sessions")
+        if (!Files.isDirectory(sessions, LinkOption.NOFOLLOW_LINKS)) return
+        // A file Kiro still holds stays for the next run.
+        runCatching {
+            Files.walk(sessions).use { paths -> paths.sorted(Comparator.reverseOrder()).toList() }
+                .forEach { path -> runCatching { Files.delete(path) } }
+        }
     }
 
     internal fun parseUsageOutput(output: String, now: Instant): AgentUsageSnapshot? {

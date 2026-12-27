@@ -6,6 +6,7 @@ import com.shutterstar.agenthub.projects.discovery.LocalSessionSupport.latest
 import com.shutterstar.agenthub.projects.discovery.LocalSessionSupport.parseTimestamp
 import com.shutterstar.agenthub.projects.discovery.LocalSessionSupport.readBoundedText
 import com.shutterstar.agenthub.projects.model.RawAgentProject
+import java.net.URLDecoder
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -54,7 +55,26 @@ class AntigravityProjectProvider(
         if (skippedSessions > 0) {
             LOG.fine("[ProjectDiscovery] Antigravity: skipped $skippedSessions malformed or unreadable sessions")
         }
-        return LocalSessionSupport.deduplicate(sessions)
+        return LocalSessionSupport.deduplicate(attachTranscripts(sessions))
+    }
+
+    /**
+     * The desktop app's transcripts name no workspace; its conversation list does. A transcript without a path
+     * completes the listed conversation of the same id (prompts, tokens) and is not a session on its own.
+     */
+    private fun attachTranscripts(sessions: List<RawAgentProject>): List<RawAgentProject> {
+        val (located, unlocated) = sessions.partition { !it.rawProjectPath.isNullOrBlank() }
+        val transcripts = unlocated.groupBy { it.sessionId }
+        return located.map { session ->
+            transcripts[session.sessionId].orEmpty().fold(session) { merged, transcript ->
+                merged.copy(
+                    startedAt = merged.startedAt ?: transcript.startedAt,
+                    updatedAt = latest(merged.updatedAt, transcript.updatedAt),
+                    metadata = transcript.metadata + merged.metadata,
+                    statistics = transcript.statistics + merged.statistics,
+                )
+            }
+        }
     }
 
     private fun discoverDirectory(directory: Path): DirectoryDiscoveryResult = try {
@@ -327,7 +347,6 @@ class AntigravityProjectProvider(
             sessionId != null && projectPath != null && startedAt != null
         }
 
-        val resolvedProjectPath = projectPath ?: return null
         val resolvedSessionId = sessionId ?: sessionIdFromFileOrDirectory(sessionFile)
         val lastEventAt = findLastEventTimestamp(sessionFile)
         val fileModifiedAt = runCatching { Files.getLastModifiedTime(sessionFile, LinkOption.NOFOLLOW_LINKS) }
@@ -339,11 +358,13 @@ class AntigravityProjectProvider(
             metadata[TITLE_FIELD] = title
         }
         val statistics = SessionStatisticsAccumulator(agentId)
-        userMessages(sessionFile, statistics)?.takeIf { it.count > 0 }?.let { metadata += it.metadata() }
+        val prompts = userMessages(sessionFile, statistics)?.takeIf { it.count > 0 }
+        prompts?.let { metadata += it.metadata() }
+        if (projectPath == null && prompts == null) return null
 
         return RawAgentProject(
             agentId = agentId,
-            rawProjectPath = normalizeProjectPath(resolvedProjectPath),
+            rawProjectPath = projectPath?.let(::normalizeProjectPath),
             sessionId = resolvedSessionId,
             startedAt = startedAt,
             updatedAt = latest(startedAt, lastEventAt, fileModifiedAt),
@@ -695,13 +716,17 @@ class AntigravityProjectProvider(
         private fun normalizeProjectPath(raw: String): String {
             var path = raw.trim()
             if (path.startsWith("file://", ignoreCase = true)) {
-                path = path.substring(7)
+                path = decodePercent(path.substring(7))
                 if (path.startsWith("/") && path.length >= 3 && path[2] == ':' && path[1].isLetter()) {
                     path = path.substring(1)
                 }
             }
             return path
         }
+
+        /** `URLDecoder` is for form data and would turn a literal `+` in a folder name into a space. */
+        private fun decodePercent(path: String): String =
+            runCatching { URLDecoder.decode(path.replace("+", "%2B"), Charsets.UTF_8.name()) }.getOrDefault(path)
 
         private fun defaultDataDirectory(): Path =
             EnvHomeDirectorySupport.resolveFirst("ANTIGRAVITY_DATA_DIR", "ANTIGRAVITY_HOME", "GEMINI_HOME") {

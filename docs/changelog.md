@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.14
+
+*2026-12-27*
+
+- Refreshing the **Usage** tab no longer adds an empty session to **Kiro CLI**'s history.
+- The empty Kiro CLI sessions left by earlier versions are removed once after the update.
+- **Antigravity** app projects in folders with spaces or special characters are listed under their real name and folder.
+- **Antigravity** app sessions show their first message, message count, tokens and model.
+
 ## 1.3.13
 
 *2026-12-24*

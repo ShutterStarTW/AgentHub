@@ -114,6 +114,15 @@ internal class AdditionalSessionStatisticsReader(
         // Transcript tool_calls have no stable IDs; a step index identifies the containing step.
         val index = number(json, "step_index")
         if (index != null && !unique(index.toString())) return
+        // `input_tokens` excludes the cached part; model replies are the only steps that carry usage.
+        val tokens = mapOf("input_tokens" to "input_tokens", "cache_read_tokens" to "cache_read_input_tokens", "output_tokens" to "output_tokens")
+            .mapNotNull { (field, target) -> number(json, field)?.let { target to it } }.toMap()
+        if (tokens.isNotEmpty()) {
+            stats.model(string(json, "model"))
+            stats.addTokens(tokens, false, false)
+            stats.increment("modelCalls", 1)
+            tokens["input_tokens"]?.let { stats.metric("contextTokens", it + (tokens["cache_read_input_tokens"] ?: 0)) }
+        }
         elements(json, "tool_calls").forEachIndexed { position, tool ->
             stats.tool(string(tool, "name"), index?.let { "$it:$position" })
         }

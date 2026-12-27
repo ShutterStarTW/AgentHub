@@ -9,6 +9,7 @@ import com.shutterstar.agenthub.projects.persistence.ProjectIndexService
 import java.util.concurrent.atomic.AtomicBoolean
 import com.shutterstar.agenthub.storage.AgentHubStorage
 import com.shutterstar.agenthub.storage.PersistedIndexWarmup
+import com.shutterstar.agenthub.usage.cleanup.KiroProbeCleanup
 import com.shutterstar.agenthub.usage.cleanup.UsageProbeCleanup
 import com.shutterstar.agenthub.whatsnew.WhatsNewNotification
 
@@ -21,12 +22,16 @@ class LlmBrainsStartupActivity : ProjectActivity, DumbAware {
         private val indexRefreshHooked = AtomicBoolean(false)
         private val indexWarmupStarted = AtomicBoolean(false)
         private val usageCleanupStarted = AtomicBoolean(false)
+        private val kiroCleanupStarted = AtomicBoolean(false)
     }
 
     override suspend fun execute(project: Project) {
         AgentHubStorage.migrateLegacy()
         checkPendingAgentLaunch(project)
         hookIndexRefreshToDetection()
+        if (kiroCleanupStarted.compareAndSet(false, true)) {
+            ApplicationManager.getApplication().executeOnPooledThread { runCatching { KiroProbeCleanup.runOnStartup() } }
+        }
         if (indexWarmupStarted.compareAndSet(false, true)) {
             ApplicationManager.getApplication().executeOnPooledThread { PersistedIndexWarmup.warm() }
         }

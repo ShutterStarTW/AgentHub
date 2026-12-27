@@ -243,6 +243,51 @@ class AntigravityProjectProviderTest {
     }
 
     @Test
+    fun `a transcript without a workspace completes the listed conversation`() {
+        val cacheDir = Files.createDirectories(dataDirectory().resolve("cache"))
+        Files.writeString(
+            cacheDir.resolve("conversation_metadata.json"),
+            """{"conversations": {"conv-app": {"summary": {"ID": "conv-app", "WorkspaceURIs": ["file:///k%3A/App"]}}}}""",
+        )
+        val app = dataDirectory().resolveSibling("antigravity")
+        listOf("conv-app", "conv-unlisted").forEach { id ->
+            val logs = Files.createDirectories(app.resolve("brain/$id/.system_generated/logs"))
+            val lines = """
+                {"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","created_at":"2026-09-01T10:00:00Z","content":"hello"}
+                {"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","model":"gemini-test","input_tokens":10,"cache_read_tokens":30,"output_tokens":5}
+            """.trimIndent()
+            Files.writeString(logs.resolve("transcript.jsonl"), lines)
+            Files.writeString(logs.resolve("transcript_full.jsonl"), lines)
+        }
+
+        val session = AntigravityProjectProvider(dataDirectory()).discover().single()
+
+        assertEquals("k:/App", session.rawProjectPath)
+        assertEquals("1", session.metadata["messageCount"])
+        assertEquals("10", session.statistics["inputTokens"])
+        assertEquals("30", session.statistics["cachedTokens"])
+        assertEquals("5", session.statistics["outputTokens"])
+    }
+
+    @Test
+    fun `decodes a percent encoded workspace URI`() {
+        val cacheDir = Files.createDirectories(dataDirectory().resolve("cache"))
+        Files.writeString(
+            cacheDir.resolve("conversation_metadata.json"),
+            """{"conversations": {"conv-encoded": {"summary": {"ID": "conv-encoded",
+                "WorkspaceURIs": ["file:///k%3A/My%20C++%20%C3%A9s%20100%"]}},
+                "conv-plain": {"summary": {"ID": "conv-plain",
+                "WorkspaceURIs": ["file:///k%3A/My%20C++%20%C3%A9s"]}}}}""",
+        )
+
+        val paths = AntigravityProjectProvider(dataDirectory()).discover().associate { it.sessionId to it.rawProjectPath }
+
+        assertEquals("k:/My C++ és", paths["conv-plain"])
+        // A malformed escape leaves the URI as it was instead of losing the session.
+        assertEquals("/k%3A/My%20C++%20%C3%A9s%20100%", paths["conv-encoded"])
+    }
+
+    @Test
     fun `discovers sessions from conversation_metadata json with WorkspaceURIs and normalizes file URI`() {
         val projectPath = tempDirectory.resolve("work/metadata-project")
         val cacheDir = Files.createDirectories(dataDirectory().resolve("cache"))

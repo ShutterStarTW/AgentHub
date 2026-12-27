@@ -169,7 +169,7 @@ class HeadlessUsageProvidersTest {
         val output = "\u001B[1G\nEstimated Usage | resets on 2026-12-01 | KIRO FREE\n" +
             "Credits (0.18 of 50 covered in plan)\n████████\n\nTo manage your plan navigate to https://app.kiro.dev/account/usage\n"
 
-        val snapshot = KiroCliUsageProvider(runCommand = { output }).discover(now)!!
+        val snapshot = kiroProvider(output).discover(now)!!
 
         assertEquals(UsageStatus.OK, snapshot.status)
         assertEquals("Kiro Free", snapshot.planLabel)
@@ -183,11 +183,11 @@ class HeadlessUsageProvidersTest {
 
     @Test
     fun shouldDiscardKiroOutputThatIsNotTheUsageBlock() {
-        assertNull(KiroCliUsageProvider(runCommand = { "Hello! How can I help you today?" }).discover(now))
-        assertNull(KiroCliUsageProvider(runCommand = { "" }).discover(now))
+        assertNull(kiroProvider("Hello! How can I help you today?").discover(now))
+        assertNull(kiroProvider("").discover(now))
         assertEquals(
             UsageStatus.AUTH_REQUIRED,
-            KiroCliUsageProvider(runCommand = { "Not logged in. Run kiro-cli login" }).discover(now)!!.status,
+            kiroProvider("Not logged in. Run kiro-cli login").discover(now)!!.status,
         )
     }
 
@@ -569,4 +569,25 @@ class HeadlessUsageProvidersTest {
         assertFalse(AgentUsageProviders.all.any { it.agentId == "claude" && it.sourceKind == UsageSourceKind.CLI_QUERY })
         assertTrue(AgentUsageProviders.agentIds.containsAll(setOf("claude", "antigravity", "kiro")))
     }
+    private fun kiroProvider(output: String) =
+        KiroCliUsageProvider(runCommand = { _, _ -> output }, probeHome = Path.of("build", "kiro-probe-test"))
+
+    @Test
+    fun `kiro probe runs in its own home and removes the session it left there`(@TempDir home: Path) {
+        var environment = emptyMap<String, String>()
+        val sessions = home.resolve("sessions/cli")
+        KiroCliUsageProvider(
+            runCommand = { _, variables ->
+                environment = variables
+                Files.createDirectories(sessions)
+                Files.writeString(sessions.resolve("probe.json"), "{}")
+                ""
+            },
+            probeHome = home,
+        ).discover(now)
+
+        assertEquals(mapOf("KIRO_HOME" to home.toString()), environment)
+        assertFalse(Files.exists(home.resolve("sessions")))
+    }
+
 }
